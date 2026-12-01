@@ -203,7 +203,7 @@ class BubbleService : Service() {
 
     private fun hideBubble() {
         isHidden = true
-        bubbleView?.alpha = 0.35f
+        bubbleView?.alpha = 0f
     }
 
     private fun repositionMenuIfOpen() {
@@ -302,10 +302,12 @@ class BubbleService : Service() {
                 .addOnFailureListener { toast("OCR gagal") }
         } else {
             val f = File(cacheDir, "scan.png")
+            toast("Menyiapkan gambar...")
             Thread {
                 f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 lastFile = f
-                main.post { showPopup(null); toast("Tekan tombol unggah di AI: gambar otomatis terlampir") }
+                val b64 = AutoSend.toJpegBase64(bmp)
+                main.post { showPopup(null, b64); toast("Gambar dikirim otomatis ke AI") }
             }.start()
         }
     }
@@ -313,7 +315,7 @@ class BubbleService : Service() {
     // =========================================================
     // Popup AI (satu jendela, tab per model)
     @SuppressLint("SetJavaScriptEnabled")
-    private fun showPopup(query: String?) {
+    private fun showPopup(query: String?, imageB64: String? = null) {
         closePopup()
         val dm = resources.displayMetrics
         val root = LinearLayout(this).apply {
@@ -338,7 +340,11 @@ class BubbleService : Service() {
             WebView(applicationContext).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        if (imageB64 != null) view?.evaluateJavascript(AutoSend.script(imageB64), null)
+                    }
+                }
                 webChromeClient = object : WebChromeClient() {
                     override fun onShowFileChooser(
                         w: WebView?, cb: ValueCallback<Array<Uri>>?, p: WebChromeClient.FileChooserParams?
