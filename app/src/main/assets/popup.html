@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tanya AI</title>
+<style>
+:root{--bg:#1f2023;--card:#2a2b2f;--line:#44464c;--txt:#e8eaed;--sub:#a8abb2;--blue:#4c8dff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#111;color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.home{height:100%;display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;padding:24px}
+#fab{position:fixed;right:18px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:60px;height:60px;border-radius:50%;border:0;background:var(--blue);font-size:28px;box-shadow:0 6px 20px #0008;cursor:pointer;z-index:5}
+#fab .n{position:absolute;top:-4px;right:-4px;background:#e8453c;color:#fff;font-size:12px;border-radius:999px;min-width:20px;height:20px;line-height:20px;display:none}
+#gear{position:fixed;right:28px;bottom:calc(96px + env(safe-area-inset-bottom,0px));width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:18px;cursor:pointer;z-index:5}
+#sendq{position:fixed;right:18px;bottom:calc(144px + env(safe-area-inset-bottom,0px));padding:10px 16px;border-radius:999px;border:0;background:#fff;color:#111;font-weight:600;display:none;z-index:5}
+#panel{position:fixed;inset:auto 0 0 0;max-height:88%;overflow:auto;background:var(--bg);border-radius:24px 24px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));display:none;z-index:10;box-shadow:0 -10px 40px #000a}
+#panel.open{display:block}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.logo{width:48px;height:48px;border-radius:50%;background:var(--blue);display:grid;place-items:center;font-size:22px}
+.head h2{margin:0;font-size:22px}.head small{color:var(--sub)}
+.head .x{margin-left:auto;width:40px;height:40px;border-radius:50%;border:1px solid var(--sub);background:none;color:var(--txt);font-size:18px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0}
+.row b{font-size:17px;font-weight:500}.row small,.hint{display:block;color:var(--sub);font-size:14px;margin-top:2px}
+.sec{color:var(--sub);font-size:13px;letter-spacing:.08em;margin:22px 0 8px;font-weight:600}
+.sw{position:relative;flex:none;width:52px;height:30px;border-radius:999px;background:#555;border:0;cursor:pointer;transition:.15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#ccc;transition:.15s}
+.sw.on{background:var(--blue)}.sw.on::after{left:25px;background:#fff}
+.seg{display:flex;background:var(--card);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;padding:12px;border:0;border-radius:10px;background:none;color:var(--sub);font-size:16px;cursor:pointer}
+.seg button.on{background:#34476b;color:#8ab4ff;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--txt);font-weight:600;cursor:pointer}
+.chips button.on{border-color:var(--blue);color:#8ab4ff}
+.models{background:var(--card);border-radius:16px;overflow:hidden}
+.models label{display:flex;align-items:center;gap:14px;padding:15px 16px;font-size:17px;cursor:pointer}
+.models label+label{border-top:1px solid #0003}
+.models input{margin-left:auto;width:22px;height:22px;accent-color:var(--blue)}
+.models.off{opacity:.55}
+.ghost{width:100%;margin-top:18px;padding:14px;border-radius:999px;border:1px solid var(--sub);background:none;color:var(--txt);font-weight:600;font-size:16px}
+#toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:12px;max-width:86%;text-align:center;display:none;z-index:30;font-size:14px}
+#pick{position:fixed;inset:0;background:#000e;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px}
+#pick .box{position:relative;touch-action:none;max-width:100%;max-height:78%}
+#pick img{display:block;max-width:100%;max-height:100%;user-select:none;-webkit-user-drag:none}
+#pick .sel{position:absolute;border:2px solid var(--blue);background:#4c8dff33;display:none}
+#pick button{padding:10px 20px;border-radius:999px;border:0;background:var(--blue);color:#fff;font-weight:600}
+#prev{position:fixed;left:14px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:84px;border-radius:10px;border:1px solid var(--line);display:none;z-index:4}
+</style>
+</head>
+<body>
+<div class="home">Tekan 🔎 untuk scan layar dan kirim ke AI.<br>Tombol ⚙ untuk pengaturan.</div>
+
+<img id="prev" alt="Hasil scan terakhir">
+<button id="sendq">Kirim</button>
+<button id="gear" aria-label="Pengaturan">⚙</button>
+<button id="fab" aria-label="Scan layar">🔎<span class="n" id="badge"></span></button>
+<div id="toast"></div>
+<input type="file" id="file" accept="image/*" hidden>
+
+<div id="pick"><div class="box" id="box"><img id="pimg" alt=""><div class="sel" id="sel"></div></div>
+<div>Seret untuk memilih area</div><button id="pok">Pakai area ini</button></div>
+
+<div id="panel">
+  <div class="head"><div class="logo">🔎</div><div><h2>Tanya AI</h2><small>Tanya AI tentang isi layar</small></div><button class="x" id="close">✕</button></div>
+
+  <div class="row"><div><b>Kirim Otomatis</b><small>Kirim ke AI otomatis setelah Anda scan</small></div><button class="sw" data-k="auto"></button></div>
+
+  <div class="seg" id="mode"><button data-v="img">🖼 Gambar</button><button data-v="txt">☰ Teks</button></div>
+  <p class="hint" id="modeHint"></p>
+
+  <div class="sec">PENGAMBILAN</div>
+  <div class="chips" id="cap"><button data-v="full">Layar penuh</button><button data-v="fixed">Area tetap</button><button data-v="manual">Pilih manual</button></div>
+  <p class="hint" id="capHint"></p>
+  <button class="ghost" id="setArea" style="display:none;margin-top:10px">Atur ulang area tetap</button>
+
+  <div class="row"><div><b>Kumpulkan dulu</b><small>Ambil beberapa layar, lalu kirim sekaligus. Semua layar digabung jadi 1 gambar.</small></div><button class="sw" data-k="batch"></button></div>
+
+  <div class="sec">MODEL</div>
+  <div class="row"><div><b>Multi model</b><small>Mati: 1 AI (tercepat). Nyala: 2–4 AI sekaligus untuk membandingkan jawaban.</small></div><button class="sw" data-k="multi"></button></div>
+  <div class="models" id="models"></div>
+
+  <button class="ghost" id="reset">Atur ulang tautan percakapan</button>
+</div>
+
+<script>
+const MODELS = {
+  google:{n:'Google AI Mode', i:'🟦', u:q=>'https://www.google.com/search?udm=50&q='+encodeURIComponent(q)},
+  chatgpt:{n:'ChatGPT', i:'🟩', u:q=>'https://chatgpt.com/?q='+encodeURIComponent(q)},
+  gemini:{n:'Gemini', i:'✨', u:q=>'https://gemini.google.com/app'},
+  claude:{n:'Claude', i:'🟧', u:q=>'https://claude.ai/new?q='+encodeURIComponent(q)},
+  grok:{n:'Grok', i:'⬛', u:q=>'https://grok.com/?q='+encodeURIComponent(q)},
+  browser:{n:'Browser', i:'🔎', u:q=>'https://www.google.com/search?q='+encodeURIComponent(q)}
+};
+const DEF = {auto:true, mode:'img', cap:'full', batch:false, multi:false, models:['google'], area:null};
+const PROMPT = 'Jelaskan dan jawab isi layar ini.';
+let S = Object.assign({}, DEF);
+try { Object.assign(S, JSON.parse(localStorage.getItem('tanyaai')||'{}')); } catch(e){}
+const save = () => { try { localStorage.setItem('tanyaai', JSON.stringify(S)); } catch(e){} };
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+
+let stream = null, video = null, queue = [], lastCanvas = null, pending = null;
+
+/* ---------- UI ---------- */
+function toast(t, ms=3200){ const e=$('#toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',ms); }
+
+function render(){
+  $$('.sw').forEach(b=>b.classList.toggle('on', !!S[b.dataset.k]));
+  $$('#mode button').forEach(b=>b.classList.toggle('on', b.dataset.v===S.mode));
+  $$('#cap button').forEach(b=>b.classList.toggle('on', b.dataset.v===S.cap));
+  $('#modeHint').textContent = S.mode==='img' ? 'Kirim gambar tangkapan layar ke AI' : 'Baca teks di layar (OCR), lalu kirim teksnya ke AI';
+  $('#capHint').textContent = {full:'Tiap scan langsung mengirim seluruh layar', fixed:'Tiap scan mengambil area yang sudah disimpan', manual:'Tiap scan, Anda memilih area dulu'}[S.cap];
+  $('#setArea').style.display = S.cap==='fixed' ? 'block' : 'none';
+  $('#models').classList.toggle('off', false);
+  $('#models').innerHTML = Object.entries(MODELS).map(([k,m])=>
+    `<label><span>${m.i}</span>${m.n}<input type="${S.multi?'checkbox':'radio'}" name="m" value="${k}" ${S.models.includes(k)?'checked':''}></label>`).join('');
+  $$('#models input').forEach(i=>i.onchange=()=>{
+    if(!S.multi){ S.models=[i.value]; }
+    else{
+      const set=new Set(S.models); i.checked?set.add(i.value):set.delete(i.value);
+      if(set.size>4){ i.checked=false; return toast('Maksimal 4 AI'); }
+      if(set.size<1){ i.checked=true; return; }
+      S.models=[...set];
+    }
+    save();
+  });
+  const n=queue.length; $('#badge').style.display=n?'block':'none'; $('#badge').textContent=n;
+  $('#sendq').style.display = (n || pending) ? 'block' : 'none';
+  $('#sendq').textContent = pending ? 'Kirim hasil scan' : `Kirim (${n})`;
+}
+
+$$('.sw').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.k; S[k]=!S[k];
+  if(k==='multi' && !S.multi) S.models=S.models.slice(0,1);
+  if(k==='multi' && S.multi && S.models.length<2) S.models=[...new Set([...S.models,'google','chatgpt'])].slice(0,2);
+  if(k==='batch' && !S.batch) queue=[];
+  save(); render();
+});
+$$('#mode button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.v;save();render();});
+$$('#cap button').forEach(b=>b.onclick=()=>{S.cap=b.dataset.v;save();render();});
+$('#gear').onclick=()=>$('#panel').classList.add('open');
+$('#close').onclick=()=>$('#panel').classList.remove('open');
+$('#reset').onclick=()=>{ S=Object.assign({},DEF); queue=[]; pending=null; save(); render(); toast('Pengaturan dan antrean direset'); };
+
+/* ---------- Capture ---------- */
+function canCapture(){ return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia); }
+
+// Harus dipanggil langsung dari klik (izin layar butuh gesture).
+async function grab(){
+  if(!canCapture()){
+    return new Promise((res,rej)=>{
+      const f=$('#file'); f.value='';
+      f.onchange=()=>{ const file=f.files[0]; if(!file) return rej(new Error('Tidak ada gambar')); const im=new Image();
+        im.onload=()=>{ const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight; c.getContext('2d').drawImage(im,0,0); res(c); };
+        im.src=URL.createObjectURL(file); };
+      f.click();
+    });
+  }
+  if(!stream || !stream.active){
+    stream = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
+    video = document.createElement('video'); video.muted=true; video.playsInline=true; video.srcObject=stream;
+    await video.play();
+    await new Promise(r=>setTimeout(r,250));
+  }
+  const c=document.createElement('canvas'); c.width=video.videoWidth; c.height=video.videoHeight;
+  c.getContext('2d').drawImage(video,0,0);
+  return c;
+}
+
+function crop(c, a){
+  const x=Math.round(a.x*c.width), y=Math.round(a.y*c.height), w=Math.max(1,Math.round(a.w*c.width)), h=Math.max(1,Math.round(a.h*c.height));
+  const o=document.createElement('canvas'); o.width=w; o.height=h; o.getContext('2d').drawImage(c,x,y,w,h,0,0,w,h); return o;
+}
+
+// Pilih area dengan menyeret; hasil berupa pecahan 0..1
+function pickArea(c){
+  return new Promise((res,rej)=>{
+    const wrap=$('#pick'), img=$('#pimg'), box=$('#box'), sel=$('#sel'); let sx,sy,r=null;
+    img.src=c.toDataURL('image/jpeg',.7); wrap.style.display='flex'; sel.style.display='none';
+    const pos=e=>{const b=img.getBoundingClientRect(); return {x:Math.min(Math.max((e.clientX-b.left)/b.width,0),1), y:Math.min(Math.max((e.clientY-b.top)/b.height,0),1)};};
+    box.onpointerdown=e=>{box.setPointerCapture(e.pointerId); const p=pos(e); sx=p.x; sy=p.y; r={x:sx,y:sy,w:0,h:0};};
+    box.onpointermove=e=>{ if(!r||sx==null) return; const p=pos(e); r={x:Math.min(sx,p.x),y:Math.min(sy,p.y),w:Math.abs(p.x-sx),h:Math.abs(p.y-sy)};
+      const b=img.getBoundingClientRect(); Object.assign(sel.style,{display:'block',left:r.x*b.width+'px',top:r.y*b.height+'px',width:r.w*b.width+'px',height:r.h*b.height+'px'}); };
+    box.onpointerup=()=>{sx=null;};
+    $('#pok').onclick=()=>{ wrap.style.display='none'; (r&&r.w>.02&&r.h>.02)?res(r):rej(new Error('Area terlalu kecil')); };
+  });
+}
+
+async function capture(){
+  let c = await grab();
+  if(S.cap==='manual') c = crop(c, await pickArea(c));
+  else if(S.cap==='fixed'){ if(!S.area){ S.area=await pickArea(c); save(); } c = crop(c, S.area); }
+  return c;
+}
+$('#setArea').onclick=async()=>{
+  try{ $('#panel').classList.remove('open'); const c=await grab(); S.area=await pickArea(c); save(); toast('Area tetap disimpan'); }catch(e){ toast(e.message); }
+  $('#panel').classList.add('open');
+};
+
+function stitch(list){
+  if(list.length===1) return list[0];
+  const w=Math.max(...list.map(c=>c.width)), h=list.reduce((s,c)=>s+c.height,0);
+  const o=document.createElement('canvas'); o.width=w; o.height=h; const g=o.getContext('2d'); let y=0;
+  list.forEach(c=>{g.drawImage(c,0,y);y+=c.height;}); return o;
+}
+
+/* ---------- Kirim ---------- */
+function openPopups(){ // sinkron di dalam klik supaya tidak diblok
+  const w=Math.min(520,screen.availWidth), h=Math.min(760,screen.availHeight);
+  return S.models.map((k,i)=>{
+    const p=window.open('about:blank','tanyaai_'+k,`popup=yes,width=${w},height=${h},left=${40+i*60},top=${40+i*40}`);
+    if(p) p.document.write('<body style="margin:0;display:grid;place-items:center;height:100vh;font-family:system-ui;background:#202124;color:#fff">Memproses layar...</body>');
+    return {k,p};
+  });
+}
+
+let ocrLoading=null;
+function loadOCR(){
+  if(window.Tesseract) return Promise.resolve();
+  return ocrLoading || (ocrLoading=new Promise((ok,no)=>{const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; s.onload=ok; s.onerror=()=>no(new Error('OCR gagal dimuat')); document.head.appendChild(s);}));
+}
+
+async function deliver(wins, canvas){
+  lastCanvas=canvas; const pv=$('#prev'); pv.src=canvas.toDataURL('image/jpeg',.5); pv.style.display='block';
+  let q=PROMPT, note='';
+  if(S.mode==='txt'){
+    toast('Membaca teks...',8000);
+    await loadOCR();
+    const r=await Tesseract.recognize(canvas,'ind+eng');
+    const t=(r.data.text||'').trim();
+    if(!t) throw new Error('Tidak ada teks terbaca');
+    q=t.slice(0,1500)+'\n\nJelaskan / jawab teks di atas.'; note='Teks terkirim sebagai pertanyaan.';
+  } else {
+    const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+    try{ await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); note='Gambar disalin: tempel (Ctrl+V / tahan lalu Tempel) di kolom AI.'; }
+    catch(e){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='layar.png'; a.click(); note='Gambar diunduh: unggah manual di kolom AI.'; }
+  }
+  wins.forEach(({k,p})=>{ const url=MODELS[k].u(q); if(p&&!p.closed) p.location.href=url; else window.open(url,'_blank'); });
+  toast(note,6000);
+}
+
+async function run(wins, getCanvas){
+  try{ await deliver(wins, await getCanvas()); pending=null; }
+  catch(e){ wins.forEach(({p})=>p&&!p.closed&&p.close()); toast(e.message||'Gagal scan'); }
+  render();
+}
+
+/* 🔎 */
+$('#fab').onclick=async()=>{
+  $('#panel').classList.remove('open');
+  if(S.batch){
+    try{ queue.push(await capture()); toast(`Terkumpul ${queue.length} layar. Tekan Kirim jika selesai.`); }catch(e){ toast(e.message||'Gagal scan'); }
+    return render();
+  }
+  if(S.auto){ const wins=openPopups(); return run(wins, capture); }
+  try{ pending = await capture(); toast('Scan selesai. Tekan Kirim.'); }catch(e){ toast(e.message||'Gagal scan'); }
+  render();
+};
+
+$('#sendq').onclick=()=>{
+  const wins=openPopups();
+  if(pending){ const c=pending; return run(wins, async()=>c); }
+  const list=queue.splice(0); run(wins, async()=>stitch(list));
+};
+
+render();
+</script>
+</body>
+</html>
