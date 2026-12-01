@@ -5,15 +5,9 @@ import android.app.*
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.*
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import android.view.*
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.*
 import androidx.core.app.NotificationCompat
 import com.google.mlkit.vision.common.InputImage
@@ -28,7 +22,12 @@ class BubbleService : Service() {
         const val ACTION_PROJECTION = "com.nyx.floatingai.PROJECTION"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
+
+        @Volatile
+        var running = false
     }
+
+    private class MenuItem(val ic: Ic, val top: String, val bottom: String, val action: () -> Unit)
 
     private lateinit var wm: WindowManager
     private var bubbleView: View? = null
@@ -47,13 +46,13 @@ class BubbleService : Service() {
     private var lastFile: File? = null
 
     private var settingsView: View? = null
-    private var popupView: View? = null
-    private var popupWebs: List<WebView> = emptyList()
+    private var popup: PopupPanel? = null
     private var selectView: View? = null
 
     // =========================================================
     override fun onCreate() {
         super.onCreate()
+        running = true
         startForegroundCompat()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         addBubble()
@@ -65,6 +64,7 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        running = false
         closeMenu(); closeSettings(); closePopup(); closeSelect()
         bubbleView?.let { runCatching { wm.removeView(it) } }
     }
@@ -100,15 +100,14 @@ class BubbleService : Service() {
     }
 
     // =========================================================
-    // Bubble
+    // Bubble (bulat kecil dengan logo)
     @SuppressLint("ClickableViewAccessibility")
     private fun addBubble() {
-        val view = LayoutInflater.from(this).inflate(R.layout.layout_bubble, null)
+        val view = IconView(this, Ic.SPARK).colors("#7C5CFF", "#3D8BFF")
         bubbleView = view
 
         bubbleParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(40), dp(40),
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
@@ -155,29 +154,18 @@ class BubbleService : Service() {
         }
     }
 
-    private fun actionButton(emoji: String): TextView {
-        val size = dp(48)
-        return TextView(this).apply {
-            text = emoji; textSize = 20f; gravity = Gravity.CENTER
-            layoutParams = ViewGroup.LayoutParams(size, size)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
-            elevation = dp(6).toFloat()
-        }
-    }
-
     private fun menuParamsFor(index: Int, above: Boolean): WindowManager.LayoutParams {
         val p = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(40), dp(40),
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         )
         p.gravity = Gravity.TOP or Gravity.START
-        val gap = dp(60)
-        p.x = bubbleParams.x + dp(4)
+        val gap = dp(46)
+        p.x = bubbleParams.x
         p.y = if (above) bubbleParams.y - gap * (index + 1)
-              else bubbleParams.y + dp(60) + gap * index
+              else bubbleParams.y + gap * (index + 1)
         return p
     }
 
@@ -185,18 +173,19 @@ class BubbleService : Service() {
         if (menuOpen) { closeMenu(); return }
         val above = bubbleParams.y > resources.displayMetrics.heightPixels / 2
 
-        val items = mutableListOf<Pair<String, () -> Unit>>()
-        items.add("📸" to { onSearch() })
-        items.add("⚙️" to { openSettings() })
-        if (queue.isNotEmpty() || pending != null) items.add("📤" to { sendPending() })
-        items.add("🙈" to { hideBubble() })
-        items.add("❌" to { stopSelf() })
+        val items = mutableListOf<MenuItem>()
+        items.add(MenuItem(Ic.SCAN, "#4C8DFF", "#2F5BD6") { onSearch() })
+        items.add(MenuItem(Ic.GEAR, "#3A3F52", "#242736") { openSettings() })
+        if (queue.isNotEmpty() || pending != null)
+            items.add(MenuItem(Ic.SEND, "#2FBF71", "#1C8F52") { sendPending() })
+        items.add(MenuItem(Ic.HIDE, "#3A3F52", "#242736") { hideBubble() })
+        items.add(MenuItem(Ic.CLOSE, "#E5484D", "#B02A30") { stopSelf() })
 
-        items.forEachIndexed { i, (emoji, action) ->
-            val v = actionButton(emoji)
+        items.forEachIndexed { i, item ->
+            val v = IconView(this, item.ic).colors(item.top, item.bottom)
             wm.addView(v, menuParamsFor(i, above))
             menuViews.add(v)
-            v.setOnClickListener { closeMenu(); action() }
+            v.setOnClickListener { closeMenu(); item.action() }
         }
         menuOpen = true
     }
@@ -275,9 +264,9 @@ class BubbleService : Service() {
 
     private fun handleBitmap(bmp: Bitmap) {
         when {
-            prefs.batch -> { queue.add(bmp); toast("Terkumpul ${queue.size} layar. Tekan 📤 untuk kirim") }
+            prefs.batch -> { queue.add(bmp); toast("Terkumpul ${queue.size} layar. Tekan tombol kirim") }
             prefs.auto -> deliver(bmp)
-            else -> { pending = bmp; toast("Scan selesai. Tekan 📤 untuk kirim") }
+            else -> { pending = bmp; toast("Scan selesai. Tekan tombol kirim") }
         }
     }
 
@@ -297,7 +286,7 @@ class BubbleService : Service() {
                 .addOnSuccessListener {
                     val t = it.text.trim()
                     if (t.isEmpty()) toast("Tidak ada teks terbaca")
-                    else showPopup(t.take(1500) + "\n\nJelaskan / jawab teks di atas.")
+                    else showPopup(t.take(1500) + "\n\nJelaskan / jawab teks di atas.", null)
                 }
                 .addOnFailureListener { toast("OCR gagal") }
         } else {
@@ -313,85 +302,16 @@ class BubbleService : Service() {
     }
 
     // =========================================================
-    // Popup AI (satu jendela, tab per model)
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun showPopup(query: String?, imageB64: String? = null) {
+    // Popup AI
+    private fun showPopup(query: String?, imageB64: String?) {
         closePopup()
-        val dm = resources.displayMetrics
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = ui.rounded(Ui.BG, dp(20))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false; addView(tabs)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(ui.tv("✕", 20f).apply {
-            setPadding(dp(14), dp(6), dp(10), dp(6)); setOnClickListener { closePopup() }
-        })
-        val frame = FrameLayout(this)
-        root.addView(bar)
-        root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val keys = prefs.models
-        val webs = keys.map { k ->
-            WebView(applicationContext).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        if (imageB64 != null) view?.evaluateJavascript(AutoSend.script(imageB64), null)
-                    }
-                }
-                webChromeClient = object : WebChromeClient() {
-                    override fun onShowFileChooser(
-                        w: WebView?, cb: ValueCallback<Array<Uri>>?, p: WebChromeClient.FileChooserParams?
-                    ): Boolean {
-                        val f = lastFile
-                        if (f != null && f.exists()) cb?.onReceiveValue(arrayOf(Uri.fromFile(f)))
-                        else cb?.onReceiveValue(null)
-                        return true
-                    }
-                }
-                loadUrl(AI_MODELS[k]!!.url(query))
-                frame.addView(this, FrameLayout.LayoutParams(-1, -1))
-            }
-        }
-        popupWebs = webs
-
-        val tabViews = keys.map { k -> ui.tv("${AI_MODELS[k]!!.emoji} ${AI_MODELS[k]!!.name}", 14f, Color.WHITE, true) }
-        fun select(i: Int) {
-            webs.forEachIndexed { j, w -> w.visibility = if (i == j) View.VISIBLE else View.GONE }
-            tabViews.forEachIndexed { j, t ->
-                t.background = ui.rounded(if (i == j) Color.parseColor("#34476B") else Color.TRANSPARENT, dp(16))
-            }
-        }
-        tabViews.forEachIndexed { i, t ->
-            t.setPadding(dp(12), dp(8), dp(12), dp(8))
-            t.setOnClickListener { select(i) }
-            tabs.addView(t)
-        }
-        select(0)
-
-        val p = WindowManager.LayoutParams(
-            (dm.widthPixels * 0.96).toInt(), (dm.heightPixels * 0.72).toInt(),
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT
-        )
-        p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        wm.addView(root, p)
-        popupView = root
+        popup = PopupPanel(this, wm, ui, prefs.models, query, imageB64, { lastFile }, { closePopup() })
+            .also { it.show() }
     }
 
     private fun closePopup() {
-        popupWebs.forEach { runCatching { it.destroy() } }
-        popupWebs = emptyList()
-        popupView?.let { runCatching { wm.removeView(it) } }
-        popupView = null
+        popup?.destroy()
+        popup = null
     }
 
     // =========================================================
