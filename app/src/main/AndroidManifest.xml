@@ -9,7 +9,7 @@
     <application
         android:allowBackup="true"
         android:icon="@android:drawable/sym_def_app_icon"
-        android:label="Floating AI"
+        android:label="Floating WebS"
         android:theme="@style/Theme.FloatingAI"
         android:usesCleartextTraffic="false">
 
@@ -22,7 +22,7 @@
             </intent-filter>
         </activity>
 
-        <!-- tidak dipakai lagi, dibiarkan supaya MainActivity lama tidak error -->
+        <!-- tidak dipakai lagi, dibiarkan supaya kode lama tidak error -->
         <activity
             android:name=".ProjectionActivity"
             android:exported="false"
@@ -38,11 +38,11 @@
                 android:value="overlay_bubble" />
         </service>
 
-        <!-- BARU: screenshot lewat Aksesibilitas -->
+        <!-- Screenshot lewat Aksesibilitas -->
         <service
             android:name=".ScreenshotService"
             android:exported="false"
-            android:label="Tanya AI"
+            android:label="Floating WebS"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
