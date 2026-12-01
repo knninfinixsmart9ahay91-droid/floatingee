@@ -2,20 +2,13 @@ package com.nyx.floatingai
 
 import android.annotation.SuppressLint
 import android.app.*
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
-import android.media.Image
-import android.media.ImageReader
-import android.media.projection.MediaProjection
-import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.*
-import android.util.TypedValue
+import android.provider.Settings
 import android.view.*
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -27,35 +20,14 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
-import java.net.URLEncoder
 
 class BubbleService : Service() {
 
     companion object {
+        // dipertahankan supaya ProjectionActivity lama (kalau masih ada) tetap compile
         const val ACTION_PROJECTION = "com.nyx.floatingai.PROJECTION"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
-
-        class Model(val name: String, val emoji: String, val base: String, val qParam: String?) {
-            fun url(query: String?): String =
-                if (query == null || qParam == null) base
-                else base + qParam + URLEncoder.encode(query, "UTF-8")
-        }
-
-        val MODELS = linkedMapOf(
-            "google" to Model("Google AI Mode", "🟦", "https://www.google.com/search?udm=50", "&q="),
-            "chatgpt" to Model("ChatGPT", "🟩", "https://chatgpt.com/", "?q="),
-            "gemini" to Model("Gemini", "✨", "https://gemini.google.com/app", null),
-            "claude" to Model("Claude", "🟧", "https://claude.ai/new", "?q="),
-            "grok" to Model("Grok", "⬛", "https://grok.com/", "?q="),
-            "browser" to Model("Browser", "🔎", "https://www.google.com/search", "?q=")
-        )
-
-        private val BLUE = Color.parseColor("#4C8DFF")
-        private val BG = Color.parseColor("#202124")
-        private val CARD = Color.parseColor("#2A2B2F")
-        private val LINE = Color.parseColor("#55585F")
-        private val GRAY = Color.parseColor("#A8ABB2")
     }
 
     private lateinit var wm: WindowManager
@@ -67,36 +39,8 @@ class BubbleService : Service() {
     private var isHidden = false
 
     private val main = Handler(Looper.getMainLooper())
-    private val sp by lazy { getSharedPreferences("tanyaai", MODE_PRIVATE) }
-
-    // ---- pengaturan (tersimpan) ----
-    private var auto: Boolean
-        get() = sp.getBoolean("auto", true)
-        set(v) { sp.edit().putBoolean("auto", v).apply() }
-    private var batch: Boolean
-        get() = sp.getBoolean("batch", false)
-        set(v) { sp.edit().putBoolean("batch", v).apply() }
-    private var multi: Boolean
-        get() = sp.getBoolean("multi", false)
-        set(v) { sp.edit().putBoolean("multi", v).apply() }
-    private var mode: String
-        get() = sp.getString("mode", "img") ?: "img"
-        set(v) { sp.edit().putString("mode", v).apply() }
-    private var cap: String
-        get() = sp.getString("cap", "full") ?: "full"
-        set(v) { sp.edit().putString("cap", v).apply() }
-    private var models: List<String>
-        get() = (sp.getString("models", "google") ?: "google").split(",").filter { MODELS.containsKey(it) }.ifEmpty { listOf("google") }
-        set(v) { sp.edit().putString("models", v.joinToString(",")).apply() }
-
-    // ---- state capture ----
-    private var projection: MediaProjection? = null
-    private var vdisplay: VirtualDisplay? = null
-    private var reader: ImageReader? = null
-    private var latest: Image? = null
-    private val lock = Any()
-    private var bgThread: HandlerThread? = null
-    private var pendingScan = false
+    private val prefs by lazy { Prefs(this) }
+    private val ui by lazy { Ui(this) }
 
     private val queue = mutableListOf<Bitmap>()
     private var pending: Bitmap? = null
@@ -110,46 +54,24 @@ class BubbleService : Service() {
     // =========================================================
     override fun onCreate() {
         super.onCreate()
-        startForegroundCompat(false)
+        startForegroundCompat()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        bgThread = HandlerThread("tanyaai-cap").also { it.start() }
         addBubble()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_PROJECTION) {
-            val code = intent.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED)
-            val data: Intent? = readProjectionData(intent)
-            if (code == Activity.RESULT_OK && data != null) {
-                startProjection(code, data)
-                if (pendingScan) { pendingScan = false; main.postDelayed({ onSearch() }, 400) }
-            } else {
-                pendingScan = false
-                toast("Izin rekam layar ditolak")
-            }
-        }
-        return START_NOT_STICKY
-    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
     override fun onDestroy() {
         super.onDestroy()
         closeMenu(); closeSettings(); closePopup(); closeSelect()
         bubbleView?.let { runCatching { wm.removeView(it) } }
-        stopProjection()
-        bgThread?.quitSafely()
     }
-
-    @Suppress("DEPRECATION")
-    private fun readProjectionData(i: Intent): Intent? =
-        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(EXTRA_DATA, Intent::class.java)
-        else i.getParcelableExtra<Intent>(EXTRA_DATA)
 
     // =========================================================
     // Utilitas
-    private fun dp(v: Int): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+    private fun dp(v: Int): Int = ui.dp(v)
 
     private fun overlayType() =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -159,24 +81,23 @@ class BubbleService : Service() {
 
     private fun toast(t: String) = main.post { Toast.makeText(this, t, Toast.LENGTH_SHORT).show() }
 
-    private fun realSize(): Point =
-        if (Build.VERSION.SDK_INT >= 30) {
-            val b = wm.currentWindowMetrics.bounds; Point(b.width(), b.height())
+    private fun startForegroundCompat() {
+        val channelId = "floating_ai_channel"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(channelId, "Floating AI", NotificationManager.IMPORTANCE_MIN)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val n: Notification = NotificationCompat.Builder(this, channelId)
+            .setContentTitle("Floating AI aktif")
+            .setSmallIcon(android.R.drawable.presence_online)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
-            val p = Point(); @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(p); p
+            startForeground(1, n)
         }
-
-    private fun rounded(color: Int, r: Int, stroke: Int = 0, strokeColor: Int = 0) =
-        GradientDrawable().apply {
-            setColor(color); cornerRadius = r.toFloat()
-            if (stroke > 0) setStroke(stroke, strokeColor)
-        }
-
-    private fun tv(text: String, textSp: Float = 16f, color: Int = Color.WHITE, bold: Boolean = false) =
-        TextView(this).apply {
-            this.text = text; textSize = textSp; setTextColor(color)
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-        }
+    }
 
     // =========================================================
     // Bubble
@@ -265,7 +186,7 @@ class BubbleService : Service() {
         val above = bubbleParams.y > resources.displayMetrics.heightPixels / 2
 
         val items = mutableListOf<Pair<String, () -> Unit>>()
-        items.add("🔎" to { onSearch() })
+        items.add("📸" to { onSearch() })
         items.add("⚙️" to { openSettings() })
         if (queue.isNotEmpty() || pending != null) items.add("📤" to { sendPending() })
         items.add("🙈" to { hideBubble() })
@@ -298,103 +219,39 @@ class BubbleService : Service() {
     }
 
     // =========================================================
-    // Foreground + MediaProjection
-    private fun startForegroundCompat(projectionType: Boolean) {
-        val channelId = "floating_ai_channel"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "Floating AI", NotificationManager.IMPORTANCE_MIN)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
-        val n: Notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Floating AI aktif")
-            .setSmallIcon(android.R.drawable.presence_online)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .build()
-        when {
-            Build.VERSION.SDK_INT >= 34 -> startForeground(
-                1, n,
-                if (projectionType) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-            Build.VERSION.SDK_INT >= 29 && projectionType ->
-                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-            else -> startForeground(1, n)
-        }
+    // Alur scan (screenshot via Accessibility)
+    private fun needAccessibility() {
+        toast("Aktifkan 'Tanya AI' di Aksesibilitas, lalu coba lagi")
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    private fun startProjection(code: Int, data: Intent) {
-        stopProjection()
-        startForegroundCompat(true) // wajib sebelum getMediaProjection
-        val mpm = getSystemService(MediaProjectionManager::class.java)
-        val proj = mpm.getMediaProjection(code, data)
-        proj.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { main.post { stopProjection() } }
-        }, main)
-        projection = proj
-
-        val size = realSize()
-        val r = ImageReader.newInstance(size.x, size.y, PixelFormat.RGBA_8888, 3)
-        r.setOnImageAvailableListener({ rd ->
-            val img = rd.acquireLatestImage() ?: return@setOnImageAvailableListener
-            synchronized(lock) { latest?.close(); latest = img }
-        }, Handler(bgThread!!.looper))
-        reader = r
-        vdisplay = proj.createVirtualDisplay(
-            "tanyaai", size.x, size.y, resources.displayMetrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null
-        )
-        toast("Rekam layar siap")
-    }
-
-    private fun stopProjection() {
-        runCatching { vdisplay?.release() }; vdisplay = null
-        runCatching { reader?.close() }; reader = null
-        synchronized(lock) { latest?.close(); latest = null }
-        runCatching { projection?.stop() }; projection = null
-    }
-
-    private fun grabBitmap(): Bitmap? {
-        synchronized(lock) {
-            val img = latest ?: return null
-            return try {
-                val plane = img.planes[0]
-                val w = plane.rowStride / plane.pixelStride
-                val full = Bitmap.createBitmap(w, img.height, Bitmap.Config.ARGB_8888)
-                plane.buffer.rewind()
-                full.copyPixelsFromBuffer(plane.buffer)
-                Bitmap.createBitmap(full, 0, 0, img.width, img.height)
-            } catch (e: Exception) {
-                null
-            }
-        }
-    }
-
-    // =========================================================
-    // Alur scan
     private fun onSearch() {
-        if (projection == null) {
-            pendingScan = true
-            startActivity(Intent(this, ProjectionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        }
+        if (Build.VERSION.SDK_INT < 30) { toast("Screenshot butuh Android 11 ke atas"); return }
+        if (ScreenshotService.instance == null) { needAccessibility(); return }
         closePopup(); closeSettings()
-        when (cap) {
+        when (prefs.cap) {
             "full" -> captureAndHandle(null)
             "fixed" -> {
-                val a = loadArea()
-                if (a == null) selectArea { saveArea(it); captureAndHandle(it) } else captureAndHandle(a)
+                val a = prefs.loadArea()
+                if (a == null) selectArea { prefs.saveArea(it); captureAndHandle(it) }
+                else captureAndHandle(a)
             }
             else -> selectArea { captureAndHandle(it) }
         }
     }
 
     private fun captureAndHandle(area: RectF?) {
+        val svc = ScreenshotService.instance
+        if (svc == null) { needAccessibility(); return }
         bubbleView?.visibility = View.INVISIBLE
         main.postDelayed({
-            val bmp = grabBitmap()
-            bubbleView?.visibility = View.VISIBLE
-            if (bmp == null) { toast("Belum ada frame layar, coba lagi"); return@postDelayed }
-            handleBitmap(if (area == null) bmp else crop(bmp, area))
+            svc.shot { bmp ->
+                main.post {
+                    bubbleView?.visibility = View.VISIBLE
+                    if (bmp == null) toast("Gagal ambil screenshot, coba lagi")
+                    else handleBitmap(if (area == null) bmp else crop(bmp, area))
+                }
+            }
         }, 350)
     }
 
@@ -418,8 +275,8 @@ class BubbleService : Service() {
 
     private fun handleBitmap(bmp: Bitmap) {
         when {
-            batch -> { queue.add(bmp); toast("Terkumpul ${queue.size} layar. Tekan 📤 untuk kirim") }
-            auto -> deliver(bmp)
+            prefs.batch -> { queue.add(bmp); toast("Terkumpul ${queue.size} layar. Tekan 📤 untuk kirim") }
+            prefs.auto -> deliver(bmp)
             else -> { pending = bmp; toast("Scan selesai. Tekan 📤 untuk kirim") }
         }
     }
@@ -433,7 +290,7 @@ class BubbleService : Service() {
     }
 
     private fun deliver(bmp: Bitmap) {
-        if (mode == "txt") {
+        if (prefs.mode == "txt") {
             toast("Membaca teks...")
             TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 .process(InputImage.fromBitmap(bmp, 0))
@@ -461,7 +318,7 @@ class BubbleService : Service() {
         val dm = resources.displayMetrics
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(BG, dp(20))
+            background = ui.rounded(Ui.BG, dp(20))
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -469,14 +326,14 @@ class BubbleService : Service() {
         bar.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false; addView(tabs)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(tv("✕", 20f).apply {
+        bar.addView(ui.tv("✕", 20f).apply {
             setPadding(dp(14), dp(6), dp(10), dp(6)); setOnClickListener { closePopup() }
         })
         val frame = FrameLayout(this)
         root.addView(bar)
         root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val keys = models
+        val keys = prefs.models
         val webs = keys.map { k ->
             WebView(applicationContext).apply {
                 settings.javaScriptEnabled = true
@@ -492,17 +349,17 @@ class BubbleService : Service() {
                         return true
                     }
                 }
-                loadUrl(MODELS[k]!!.url(query))
+                loadUrl(AI_MODELS[k]!!.url(query))
                 frame.addView(this, FrameLayout.LayoutParams(-1, -1))
             }
         }
         popupWebs = webs
 
-        val tabViews = keys.map { k -> tv("${MODELS[k]!!.emoji} ${MODELS[k]!!.name}", 14f, Color.WHITE, true) }
+        val tabViews = keys.map { k -> ui.tv("${AI_MODELS[k]!!.emoji} ${AI_MODELS[k]!!.name}", 14f, Color.WHITE, true) }
         fun select(i: Int) {
             webs.forEachIndexed { j, w -> w.visibility = if (i == j) View.VISIBLE else View.GONE }
             tabViews.forEachIndexed { j, t ->
-                t.background = rounded(if (i == j) Color.parseColor("#34476B") else Color.TRANSPARENT, dp(16))
+                t.background = ui.rounded(if (i == j) Color.parseColor("#34476B") else Color.TRANSPARENT, dp(16))
             }
         }
         tabViews.forEachIndexed { i, t ->
@@ -533,20 +390,12 @@ class BubbleService : Service() {
 
     // =========================================================
     // Pilih area (manual / area tetap)
-    private fun saveArea(r: RectF) {
-        sp.edit().putString("area", "${r.left},${r.top},${r.right},${r.bottom}").apply()
-    }
-
-    private fun loadArea(): RectF? =
-        sp.getString("area", null)?.split(",")?.mapNotNull { it.toFloatOrNull() }
-            ?.takeIf { it.size == 4 }?.let { RectF(it[0], it[1], it[2], it[3]) }
-
     @SuppressLint("ClickableViewAccessibility")
     private fun selectArea(onDone: (RectF) -> Unit) {
         closeSelect()
         val dim = Paint().apply { color = Color.argb(140, 0, 0, 0) }
         val stroke = Paint().apply {
-            color = BLUE; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat()
+            color = Ui.BLUE; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat()
         }
         val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textSize = dp(16).toFloat(); textAlign = Paint.Align.CENTER
@@ -603,14 +452,20 @@ class BubbleService : Service() {
     private fun openSettings() {
         if (settingsView != null) return
         val dm = resources.displayMetrics
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-        }
-        val scroll = ScrollView(this).apply {
-            background = rounded(BG, dp(24)); addView(col)
-        }
-        fillSettings(col)
+        val panel = SettingsPanel(
+            ctx = this, ui = ui, prefs = prefs,
+            onClose = { closeSettings() },
+            onBatchChange = { queue.clear() },
+            onResetArea = {
+                closeSettings()
+                selectArea { prefs.saveArea(it); toast("Area tetap disimpan") }
+            },
+            onReset = {
+                closePopup(); queue.clear(); pending = null
+                toast("Percakapan dan antrean direset")
+            }
+        )
+        val scroll = panel.build()
         val p = WindowManager.LayoutParams(
             (dm.widthPixels * 0.92).toInt(), (dm.heightPixels * 0.8).toInt(),
             overlayType(),
@@ -625,127 +480,5 @@ class BubbleService : Service() {
     private fun closeSettings() {
         settingsView?.let { runCatching { wm.removeView(it) } }
         settingsView = null
-    }
-
-    private fun fillSettings(col: LinearLayout) {
-        col.removeAllViews()
-        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(tv("Tanya AI", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(tv("✕", 20f).apply {
-            setPadding(dp(12), dp(4), dp(4), dp(4)); setOnClickListener { closeSettings() }
-        })
-        col.addView(head)
-        col.addView(tv("Tanya AI tentang isi layar", 14f, GRAY))
-
-        col.addView(toggleRow("Kirim Otomatis", "Kirim ke AI otomatis setelah Anda scan", auto) { auto = it })
-
-        col.addView(chips(listOf("img" to "🖼 Gambar", "txt" to "☰ Teks"), mode) { mode = it; fillSettings(col) })
-        col.addView(tv(
-            if (mode == "img") "Kirim gambar tangkapan layar ke AI"
-            else "Baca teks layar (OCR), lalu kirim teksnya ke AI", 14f, GRAY))
-
-        col.addView(section("PENGAMBILAN"))
-        col.addView(chips(
-            listOf("full" to "Layar penuh", "fixed" to "Area tetap", "manual" to "Pilih manual"), cap
-        ) { cap = it; fillSettings(col) })
-        col.addView(tv(when (cap) {
-            "full" -> "Tiap scan langsung mengirim seluruh layar"
-            "fixed" -> "Tiap scan mengambil area yang sudah disimpan"
-            else -> "Tiap scan, Anda memilih area dulu"
-        }, 14f, GRAY))
-        if (cap == "fixed") col.addView(outlineButton("Atur ulang area tetap") {
-            closeSettings()
-            if (projection == null) toast("Tekan 🔎 sekali dulu untuk mengaktifkan rekam layar")
-            selectArea { saveArea(it); toast("Area tetap disimpan") }
-        })
-
-        col.addView(toggleRow(
-            "Kumpulkan dulu",
-            "Ambil beberapa layar, lalu kirim sekaligus. Semua layar digabung jadi 1 gambar. Kirim lewat tombol 📤.",
-            batch
-        ) { batch = it; queue.clear() })
-
-        col.addView(section("MODEL"))
-        col.addView(toggleRow(
-            "Multi model",
-            "Mati: 1 AI (tercepat). Nyala: 2–4 AI sekaligus untuk membandingkan jawaban.",
-            multi
-        ) {
-            multi = it
-            models = if (!it) models.take(1) else (models + "google" + "chatgpt").distinct().take(maxOf(2, models.size))
-            fillSettings(col)
-        })
-
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(CARD, dp(16))
-        }
-        for ((k, m) in MODELS) {
-            val on = models.contains(k)
-            val row = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-            }
-            row.addView(tv("${m.emoji}  ${m.name}", 17f), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(tv(if (on) "✔" else "○", 18f, if (on) BLUE else GRAY, true))
-            row.setOnClickListener {
-                if (!multi) models = listOf(k)
-                else {
-                    val s = models.toMutableList()
-                    if (on) { if (s.size > 1) s.remove(k) }
-                    else if (s.size < 4) s.add(k) else toast("Maksimal 4 AI")
-                    models = s
-                }
-                fillSettings(col)
-            }
-            list.addView(row)
-        }
-        col.addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-
-        col.addView(outlineButton("Atur ulang tautan percakapan") {
-            closePopup(); queue.clear(); pending = null
-            toast("Percakapan dan antrean direset")
-        })
-    }
-
-    private fun section(t: String) = tv(t, 13f, GRAY, true).apply { setPadding(0, dp(22), 0, dp(6)) }
-
-    private fun outlineButton(t: String, onClick: () -> Unit) =
-        tv(t, 16f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = rounded(Color.TRANSPARENT, dp(28), dp(1), GRAY)
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }
-            setOnClickListener { onClick() }
-        }
-
-    private fun toggleRow(title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit): View {
-        val row = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-        }
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(tv(title, 17f))
-        texts.addView(tv(sub, 14f, GRAY))
-        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(12) })
-        row.addView(Switch(this).apply {
-            isChecked = value
-            setOnCheckedChangeListener { _, c -> onChange(c) }
-        })
-        return row
-    }
-
-    private fun chips(opts: List<Pair<String, String>>, cur: String, pick: (String) -> Unit): View {
-        val l = LinearLayout(this).apply { setPadding(0, dp(10), 0, dp(6)) }
-        opts.forEach { (k, label) ->
-            val sel = k == cur
-            val c = tv(label, 14f, if (sel) BLUE else Color.WHITE, true).apply {
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                background = rounded(Color.TRANSPARENT, dp(20), dp(1), if (sel) BLUE else LINE)
-                setOnClickListener { pick(k) }
-            }
-            l.addView(c, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
-        }
-        return l
     }
 }
