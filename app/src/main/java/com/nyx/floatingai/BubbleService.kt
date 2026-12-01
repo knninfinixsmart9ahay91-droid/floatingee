@@ -2,13 +2,17 @@ package com.nyx.floatingai
 
 import android.app.*
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.util.TypedValue
 import android.view.*
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.core.app.NotificationCompat
 
 class BubbleService : Service() {
@@ -17,6 +21,10 @@ class BubbleService : Service() {
     private var bubbleView: View? = null
     private var panelView: View? = null
     private lateinit var bubbleParams: WindowManager.LayoutParams
+
+    private var menuOpen = false
+    private val menuViews = mutableListOf<View>()
+    private var isHidden = false
 
     override fun onCreate() {
         super.onCreate()
@@ -29,9 +37,13 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        closeMenu()
         bubbleView?.let { runCatching { wm.removeView(it) } }
         panelView?.let { runCatching { wm.removeView(it) } }
     }
+
+    private fun dp(v: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private fun overlayType() =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -64,6 +76,7 @@ class BubbleService : Service() {
         view.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    if (menuOpen) closeMenu()
                     downX = event.rawX; downY = event.rawY
                     startX = bubbleParams.x; startY = bubbleParams.y
                     moved = false
@@ -76,15 +89,96 @@ class BubbleService : Service() {
                     bubbleParams.x = startX + dx
                     bubbleParams.y = startY + dy
                     wm.updateViewLayout(v, bubbleParams)
+                    repositionMenuIfOpen()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) togglePanel()
+                    if (!moved) {
+                        if (isHidden) {
+                            isHidden = false
+                            v.alpha = 1f
+                        } else {
+                            toggleMenu()
+                        }
+                    }
                     true
                 }
                 else -> false
             }
         }
+    }
+
+    private fun actionButton(emoji: String): TextView {
+        val size = dp(48)
+        val tv = TextView(this)
+        tv.text = emoji
+        tv.textSize = 20f
+        tv.gravity = Gravity.CENTER
+        tv.layoutParams = ViewGroup.LayoutParams(size, size)
+        val bg = GradientDrawable()
+        bg.shape = GradientDrawable.OVAL
+        bg.setColor(Color.WHITE)
+        tv.background = bg
+        tv.elevation = dp(6).toFloat()
+        return tv
+    }
+
+    private fun menuParamsFor(index: Int, above: Boolean): WindowManager.LayoutParams {
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        p.gravity = Gravity.TOP or Gravity.START
+        val gap = dp(60)
+        p.x = bubbleParams.x + dp(4)
+        p.y = if (above) bubbleParams.y - gap * (index + 1)
+              else bubbleParams.y + dp(60) + gap * index
+        return p
+    }
+
+    private fun toggleMenu() {
+        if (menuOpen) { closeMenu(); return }
+
+        val screenHeight = resources.displayMetrics.heightPixels
+        val above = bubbleParams.y > screenHeight / 2
+
+        val search = actionButton("🔎")
+        val hide = actionButton("🙈")
+        val quit = actionButton("❌")
+
+        val items = listOf(search, hide, quit)
+        items.forEachIndexed { i, v ->
+            wm.addView(v, menuParamsFor(i, above))
+            menuViews.add(v)
+        }
+
+        search.setOnClickListener { closeMenu(); togglePanel() }
+        hide.setOnClickListener {
+            closeMenu()
+            isHidden = true
+            bubbleView?.alpha = 0.35f
+        }
+        quit.setOnClickListener { stopSelf() }
+
+        menuOpen = true
+    }
+
+    private fun repositionMenuIfOpen() {
+        if (!menuOpen) return
+        val screenHeight = resources.displayMetrics.heightPixels
+        val above = bubbleParams.y > screenHeight / 2
+        menuViews.forEachIndexed { i, v ->
+            runCatching { wm.updateViewLayout(v, menuParamsFor(i, above)) }
+        }
+    }
+
+    private fun closeMenu() {
+        menuViews.forEach { runCatching { wm.removeView(it) } }
+        menuViews.clear()
+        menuOpen = false
     }
 
     private fun togglePanel() {
