@@ -1,20 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="true"
-        android:label="Tanya AI"
-        android:supportsRtl="true"
-        android:usesCleartextTraffic="false"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:label="Floating AI"
+        android:theme="@style/Theme.FloatingAI"
+        android:usesCleartextTraffic="false">
 
-        <!-- Activity utama: samakan nama dengan file Activity-mu kalau beda -->
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -24,17 +22,23 @@
             </intent-filter>
         </activity>
 
-        <!-- Bubble melayang -->
+        <!-- tidak dipakai lagi, dibiarkan supaya MainActivity lama tidak error -->
+        <activity
+            android:name=".ProjectionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".BubbleService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="floating_overlay" />
+                android:value="overlay_bubble" />
         </service>
 
-        <!-- Screenshot lewat Aksesibilitas -->
+        <!-- BARU: screenshot lewat Aksesibilitas -->
         <service
             android:name=".ScreenshotService"
             android:exported="false"
@@ -49,5 +53,4 @@
         </service>
 
     </application>
-
 </manifest>
