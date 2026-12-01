@@ -3,7 +3,9 @@ package com.nyx.floatingai
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -34,9 +36,13 @@ class SettingsPanel(
         col.removeAllViews()
         val head = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(ui.tv("Tanya AI", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(ui.tv("✕", 20f).apply {
-            setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { onClose() }
-        })
+        head.addView(
+            IconView(ctx, Ic.CLOSE).flat("#2E1F27").also {
+                it.tint = 0xFFFF8A8F.toInt()
+                it.setOnClickListener { onClose() }
+            },
+            LinearLayout.LayoutParams(ui.dp(32), ui.dp(32))
+        )
         col.addView(head)
         col.addView(ui.tv("Tanya AI tentang isi layar", 14f, Ui.GRAY))
 
@@ -52,7 +58,7 @@ class SettingsPanel(
             prefs.auto = it
         })
 
-        col.addView(ui.chips(listOf("img" to "🖼 Gambar", "txt" to "☰ Teks"), prefs.mode) {
+        col.addView(ui.chips(listOf("img" to "Gambar", "txt" to "Teks"), prefs.mode) {
             prefs.mode = it; fill(col)
         })
         col.addView(ui.tv(
@@ -72,7 +78,7 @@ class SettingsPanel(
 
         col.addView(ui.toggleRow(
             "Kumpulkan dulu",
-            "Ambil beberapa layar, lalu kirim sekaligus. Semua layar digabung jadi 1 gambar. Kirim lewat tombol 📤.",
+            "Ambil beberapa layar, lalu kirim sekaligus. Semua layar digabung jadi 1 gambar. Kirim lewat tombol kirim di menu bubble.",
             prefs.batch
         ) { prefs.batch = it; onBatchChange() })
 
@@ -99,8 +105,14 @@ class SettingsPanel(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
             }
-            row.addView(ui.tv("${m.emoji}  ${m.name}", 17f), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(ui.tv(if (on) "✔" else "○", 18f, if (on) Ui.BLUE else Ui.GRAY, true))
+            row.addView(ModelLogo(ctx, k), LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)).apply { rightMargin = ui.dp(12) })
+            row.addView(ui.tv(m.name, 17f), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(View(ctx).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    if (on) setColor(Ui.BLUE) else { setColor(0); setStroke(ui.dp(2), Ui.LINE) }
+                }
+            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)))
             row.setOnClickListener {
                 if (!prefs.multi) prefs.models = listOf(k)
                 else {

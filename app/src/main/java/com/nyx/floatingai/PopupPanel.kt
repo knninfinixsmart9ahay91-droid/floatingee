@@ -49,12 +49,6 @@ class PopupPanel(
     private var attached = false
     private var big = false
 
-    private val look = mapOf(
-        "google" to Pair("G", "#4C8DFF"), "chatgpt" to Pair("C", "#19C37D"),
-        "gemini" to Pair("✦", "#A78BFA"), "claude" to Pair("A", "#E8875A"),
-        "grok" to Pair("X", "#8E93A0"), "browser" to Pair("B", "#5C6475")
-    )
-
     private fun overlayType() =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -141,8 +135,8 @@ class PopupPanel(
     private fun toggleSize(btn: IconView) {
         big = !big
         btn.icon(if (big) Ic.MIN else Ic.MAX)
-        lp.width = (sw * (if (big) 0.98f else 0.82f)).toInt()
-        lp.height = (sh * (if (big) 0.9f else 0.4f)).toInt()
+        lp.width = (sw * (if (big) 0.98f else 0.86f)).toInt()
+        lp.height = (sh * (if (big) 0.9f else 0.42f)).toInt()
         lp.x = (sw - lp.width) / 2
         lp.y = maxOf(0, sh - lp.height - ui.dp(20))
         val r = root
@@ -227,13 +221,10 @@ class PopupPanel(
         r.addView(bar)
         r.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val badgeViews = keys.map { k ->
-            val (g, c) = look[k] ?: Pair("?", "#5C6475")
-            ModelBadge(ctx, g, col(c))
-        }
+        val badgeViews = keys.map { k -> ModelLogo(ctx, k) }
         fun select(i: Int) {
             webs.forEachIndexed { j, w -> w.visibility = if (i == j) View.VISIBLE else View.GONE }
-            badgeViews.forEachIndexed { j, b -> b.active = (i == j) }
+            badgeViews.forEachIndexed { j, b -> b.active = (i == j); b.ring = (i == j) }
         }
         badgeViews.forEachIndexed { i, b ->
             b.setOnClickListener { select(i) }
@@ -278,8 +269,8 @@ class PopupPanel(
         }
 
         // ---- jendela ----
-        val w0 = (sw * 0.94).toInt()
-        val h0 = (sh * 0.6).toInt()
+        val w0 = (sw * 0.86).toInt()
+        val h0 = (sh * 0.42).toInt()
         lp = WindowManager.LayoutParams(
             w0, h0, overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,

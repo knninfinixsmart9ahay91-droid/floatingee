@@ -157,44 +157,139 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
     }
 }
 
-/** Lencana kecil untuk memilih model AI (huruf + warna merek). */
-class ModelBadge(ctx: Context, private val glyph: String, private val color: Int) : View(ctx) {
+private fun drawStar(c: Canvas, p: Paint, r: Float, cx: Float, cy: Float) {
+    val k = r * 0.14f
+    val path = Path()
+    path.moveTo(cx, cy - r)
+    path.quadTo(cx + k, cy - k, cx + r, cy)
+    path.quadTo(cx + k, cy + k, cx, cy + r)
+    path.quadTo(cx - k, cy + k, cx - r, cy)
+    path.quadTo(cx - k, cy - k, cx, cy - r)
+    path.close()
+    c.drawPath(path, p)
+}
 
-    var active = false
+/**
+ * Logo model AI yang digambar sendiri (versi sederhana, bukan emoji dan bukan file gambar).
+ * ring = true menampilkan cincin putih (model aktif), active = false meredupkan logo.
+ */
+class ModelLogo(ctx: Context, private val key: String) : View(ctx) {
+
+    var active = true
+        set(v) { field = v; invalidate() }
+    var ring = false
         set(v) { field = v; invalidate() }
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        typeface = Typeface.DEFAULT_BOLD
-        textAlign = Paint.Align.CENTER
-    }
-    private val density = ctx.resources.displayMetrics.density
+    private val d = ctx.resources.displayMetrics.density
 
-    private fun lighten(c: Int): Int = Color.argb(
-        255,
-        minOf(255, Color.red(c) + 55), minOf(255, Color.green(c) + 55), minOf(255, Color.blue(c) + 55)
-    )
+    private fun col(hex: String) {
+        p.shader = null
+        p.color = Color.parseColor(hex)
+        p.alpha = if (active) 255 else 130
+    }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         val r = minOf(w, h) / 2f
-        val inner = r - 4f * density
+        val br = if (ring) r - 3.5f * d else r - 1f
+
         p.style = Paint.Style.FILL
-        p.shader = LinearGradient(0f, 0f, w, h, lighten(color), color, Shader.TileMode.CLAMP)
-        p.alpha = if (active) 255 else 120
-        c.drawCircle(w / 2, h / 2, inner, p)
-        p.shader = null
-        if (active) {
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = 2f * density
-            p.color = Color.WHITE
-            p.alpha = 235
-            c.drawCircle(w / 2, h / 2, r - 1.5f * density, p)
+        col(when (key) {
+            "google" -> "#FFFFFF"
+            "chatgpt" -> "#10A37F"
+            "gemini" -> "#1E2130"
+            "claude" -> "#D97757"
+            "grok" -> "#0B0B0D"
+            else -> "#3A3F52"
+        })
+        c.drawCircle(w / 2, h / 2, br, p)
+
+        c.save()
+        c.translate(w / 2, h / 2)
+        val u = br * 0.55f
+        p.strokeCap = Paint.Cap.BUTT
+        p.strokeJoin = Paint.Join.ROUND
+
+        when (key) {
+            "google" -> {
+                val sw = u * 0.38f
+                val rect = RectF(-u + sw / 2, -u + sw / 2, u - sw / 2, u - sw / 2)
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = sw
+                col("#EA4335"); c.drawArc(rect, 215f, 115f, false, p)
+                col("#FBBC05"); c.drawArc(rect, 135f, 80f, false, p)
+                col("#34A853"); c.drawArc(rect, 45f, 90f, false, p)
+                col("#4285F4"); c.drawArc(rect, 0f, 45f, false, p)
+                p.style = Paint.Style.FILL
+                c.drawRect(0f, -sw / 2, u, sw / 2, p)
+            }
+            "chatgpt" -> {
+                col("#FFFFFF")
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = u * 0.2f
+                val rr = RectF(-u, -u * 0.42f, u, u * 0.42f)
+                for (a in listOf(0f, 60f, 120f)) {
+                    c.save(); c.rotate(a)
+                    c.drawRoundRect(rr, u * 0.42f, u * 0.42f, p)
+                    c.restore()
+                }
+            }
+            "gemini" -> {
+                p.style = Paint.Style.FILL
+                p.shader = LinearGradient(-u, -u, u, u, Color.parseColor("#4F8BFF"),
+                    Color.parseColor("#C58BFF"), Shader.TileMode.CLAMP)
+                p.alpha = if (active) 255 else 130
+                drawStar(c, p, u * 1.3f, 0f, 0f)
+                p.shader = null
+            }
+            "claude" -> {
+                col("#FFF3E8")
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = u * 0.22f
+                p.strokeCap = Paint.Cap.ROUND
+                for (i in 0 until 12) {
+                    val a = Math.toRadians(i * 30.0)
+                    val len = if (i % 2 == 0) u * 1.15f else u * 0.85f
+                    c.drawLine(
+                        (cos(a) * u * 0.15f).toFloat(), (sin(a) * u * 0.15f).toFloat(),
+                        (cos(a) * len).toFloat(), (sin(a) * len).toFloat(), p
+                    )
+                }
+            }
+            "grok" -> {
+                col("#FFFFFF")
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = u * 0.24f
+                p.strokeCap = Paint.Cap.ROUND
+                c.drawCircle(0f, 0f, u * 0.62f, p)
+                c.drawLine(-u, u, u, -u, p)
+            }
+            else -> {
+                col("#FFFFFF")
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = u * 0.16f
+                c.drawCircle(0f, 0f, u, p)
+                c.rotate(45f)
+                p.style = Paint.Style.FILL
+                val up = Path()
+                up.moveTo(0f, -u * 0.7f); up.lineTo(u * 0.22f, 0f); up.lineTo(-u * 0.22f, 0f); up.close()
+                c.drawPath(up, p)
+                col("#FFFFFF"); p.alpha = if (active) 140 else 70
+                val down = Path()
+                down.moveTo(0f, u * 0.7f); down.lineTo(u * 0.22f, 0f); down.lineTo(-u * 0.22f, 0f); down.close()
+                c.drawPath(down, p)
+            }
         }
-        tp.textSize = inner * 1.05f
-        tp.alpha = if (active) 255 else 190
-        c.drawText(glyph, w / 2, h / 2 - (tp.descent() + tp.ascent()) / 2f, tp)
+        c.restore()
+
+        if (ring) {
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2f * d
+            col("#FFFFFF")
+            p.alpha = 235
+            c.drawCircle(w / 2, h / 2, r - 1.5f * d, p)
+        }
     }
 }
