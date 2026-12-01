@@ -160,7 +160,7 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
 /** Lencana kecil untuk memilih model AI (huruf + warna merek). */
 class ModelBadge(ctx: Context, private val glyph: String, private val color: Int) : View(ctx) {
 
-    var selected = false
+    var active = false
         set(v) { field = v; invalidate() }
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -183,10 +183,10 @@ class ModelBadge(ctx: Context, private val glyph: String, private val color: Int
         val inner = r - 4f * density
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(0f, 0f, w, h, lighten(color), color, Shader.TileMode.CLAMP)
-        p.alpha = if (selected) 255 else 120
+        p.alpha = if (active) 255 else 120
         c.drawCircle(w / 2, h / 2, inner, p)
         p.shader = null
-        if (selected) {
+        if (active) {
             p.style = Paint.Style.STROKE
             p.strokeWidth = 2f * density
             p.color = Color.WHITE
@@ -194,7 +194,7 @@ class ModelBadge(ctx: Context, private val glyph: String, private val color: Int
             c.drawCircle(w / 2, h / 2, r - 1.5f * density, p)
         }
         tp.textSize = inner * 1.05f
-        tp.alpha = if (selected) 255 else 190
+        tp.alpha = if (active) 255 else 190
         c.drawText(glyph, w / 2, h / 2 - (tp.descent() + tp.ascent()) / 2f, tp)
     }
 }

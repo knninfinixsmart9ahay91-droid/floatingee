@@ -51,7 +51,7 @@ class BubbleService : Service() {
 
     private var settingsView: View? = null
     private var historyView: View? = null
-    private var popup: PopupPanel? = null
+    private var panel: PopupPanel? = null
     private var selectView: View? = null
 
     // =========================================================
@@ -76,7 +76,8 @@ class BubbleService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         running = false
-        closeMenu(); closeSettings(); closeHistory(); closePopup(); closeSelect()
+        closeMenu(); closeSettings(); closeHistory(); closeSelect()
+        panel?.destroy(); panel = null
         bubbleView?.let { runCatching { wm.removeView(it) } }
     }
 
@@ -321,14 +322,25 @@ class BubbleService : Service() {
     // =========================================================
     // Popup AI
     private fun showPopup(query: String?, imageB64: String?) {
-        closePopup()
-        popup = PopupPanel(this, wm, ui, prefs.models, query, imageB64, { lastFile }, { closePopup() })
-            .also { it.show() }
+        val keys = prefs.models
+        var p = panel
+        if (p == null || !p.sameKeys(keys)) {
+            p?.destroy()
+            p = PopupPanel(this, wm, ui, prefs, keys, { lastFile }, { closePopup() })
+            panel = p
+        }
+        p.open(query, imageB64)
     }
 
+    /** Hanya menyembunyikan jendela; chat tetap hidup di belakang. */
     private fun closePopup() {
-        popup?.destroy()
-        popup = null
+        panel?.hide()
+    }
+
+    private fun resetChats() {
+        panel?.destroy()
+        panel = null
+        prefs.clearUrls()
     }
 
     // =========================================================
@@ -449,8 +461,8 @@ class BubbleService : Service() {
                 selectArea { prefs.saveArea(it); toast("Area tetap disimpan") }
             },
             onReset = {
-                closePopup(); queue.clear(); pending = null
-                toast("Percakapan dan antrean direset")
+                resetChats(); queue.clear(); pending = null
+                toast("Chat dan antrean direset")
             }
         )
         val scroll = panel.build()
