@@ -492,4 +492,260 @@ class BubbleService : Service() {
                         return true
                     }
                 }
-    
+                loadUrl(MODELS[k]!!.url(query))
+                frame.addView(this, FrameLayout.LayoutParams(-1, -1))
+            }
+        }
+        popupWebs = webs
+
+        val tabViews = keys.map { k -> tv("${MODELS[k]!!.emoji} ${MODELS[k]!!.name}", 14f, Color.WHITE, true) }
+        fun select(i: Int) {
+            webs.forEachIndexed { j, w -> w.visibility = if (i == j) View.VISIBLE else View.GONE }
+            tabViews.forEachIndexed { j, t ->
+                t.background = rounded(if (i == j) Color.parseColor("#34476B") else Color.TRANSPARENT, dp(16))
+            }
+        }
+        tabViews.forEachIndexed { i, t ->
+            t.setPadding(dp(12), dp(8), dp(12), dp(8))
+            t.setOnClickListener { select(i) }
+            tabs.addView(t)
+        }
+        select(0)
+
+        val p = WindowManager.LayoutParams(
+            (dm.widthPixels * 0.96).toInt(), (dm.heightPixels * 0.72).toInt(),
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        )
+        p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        wm.addView(root, p)
+        popupView = root
+    }
+
+    private fun closePopup() {
+        popupWebs.forEach { runCatching { it.destroy() } }
+        popupWebs = emptyList()
+        popupView?.let { runCatching { wm.removeView(it) } }
+        popupView = null
+    }
+
+    // =========================================================
+    // Pilih area (manual / area tetap)
+    private fun saveArea(r: RectF) {
+        sp.edit().putString("area", "${r.left},${r.top},${r.right},${r.bottom}").apply()
+    }
+
+    private fun loadArea(): RectF? =
+        sp.getString("area", null)?.split(",")?.mapNotNull { it.toFloatOrNull() }
+            ?.takeIf { it.size == 4 }?.let { RectF(it[0], it[1], it[2], it[3]) }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun selectArea(onDone: (RectF) -> Unit) {
+        closeSelect()
+        val dim = Paint().apply { color = Color.argb(140, 0, 0, 0) }
+        val stroke = Paint().apply {
+            color = BLUE; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat()
+        }
+        val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = dp(16).toFloat(); textAlign = Paint.Align.CENTER
+        }
+        val v = object : View(this) {
+            var sx = 0f; var sy = 0f
+            var r: RectF? = null
+            @Suppress("DEPRECATION")
+            override fun onDraw(c: Canvas) {
+                val sel = r
+                c.save()
+                if (sel != null) c.clipRect(sel, Region.Op.DIFFERENCE)
+                c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dim)
+                c.restore()
+                if (sel != null) c.drawRect(sel, stroke)
+                else c.drawText("Seret untuk memilih area", width / 2f, height / 2f, hint)
+            }
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> { sx = e.x; sy = e.y; r = RectF(sx, sy, sx, sy) }
+                    MotionEvent.ACTION_MOVE -> {
+                        r = RectF(minOf(sx, e.x), minOf(sy, e.y), maxOf(sx, e.x), maxOf(sy, e.y))
+                        invalidate()
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val sel = r
+                        closeSelect()
+                        if (sel != null && sel.width() > dp(30) && sel.height() > dp(30)) {
+                            onDone(RectF(sel.left / width, sel.top / height, sel.right / width, sel.bottom / height))
+                        } else toast("Area dibatalkan")
+                    }
+                }
+                return true
+            }
+        }
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        wm.addView(v, p)
+        selectView = v
+    }
+
+    private fun closeSelect() {
+        selectView?.let { runCatching { wm.removeView(it) } }
+        selectView = null
+    }
+
+    // =========================================================
+    // Panel pengaturan
+    private fun openSettings() {
+        if (settingsView != null) return
+        val dm = resources.displayMetrics
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+        }
+        val scroll = ScrollView(this).apply {
+            background = rounded(BG, dp(24)); addView(col)
+        }
+        fillSettings(col)
+        val p = WindowManager.LayoutParams(
+            (dm.widthPixels * 0.92).toInt(), (dm.heightPixels * 0.8).toInt(),
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        )
+        p.gravity = Gravity.CENTER
+        wm.addView(scroll, p)
+        settingsView = scroll
+    }
+
+    private fun closeSettings() {
+        settingsView?.let { runCatching { wm.removeView(it) } }
+        settingsView = null
+    }
+
+    private fun fillSettings(col: LinearLayout) {
+        col.removeAllViews()
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(tv("Tanya AI", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(tv("✕", 20f).apply {
+            setPadding(dp(12), dp(4), dp(4), dp(4)); setOnClickListener { closeSettings() }
+        })
+        col.addView(head)
+        col.addView(tv("Tanya AI tentang isi layar", 14f, GRAY))
+
+        col.addView(toggleRow("Kirim Otomatis", "Kirim ke AI otomatis setelah Anda scan", auto) { auto = it })
+
+        col.addView(chips(listOf("img" to "🖼 Gambar", "txt" to "☰ Teks"), mode) { mode = it; fillSettings(col) })
+        col.addView(tv(
+            if (mode == "img") "Kirim gambar tangkapan layar ke AI"
+            else "Baca teks layar (OCR), lalu kirim teksnya ke AI", 14f, GRAY))
+
+        col.addView(section("PENGAMBILAN"))
+        col.addView(chips(
+            listOf("full" to "Layar penuh", "fixed" to "Area tetap", "manual" to "Pilih manual"), cap
+        ) { cap = it; fillSettings(col) })
+        col.addView(tv(when (cap) {
+            "full" -> "Tiap scan langsung mengirim seluruh layar"
+            "fixed" -> "Tiap scan mengambil area yang sudah disimpan"
+            else -> "Tiap scan, Anda memilih area dulu"
+        }, 14f, GRAY))
+        if (cap == "fixed") col.addView(outlineButton("Atur ulang area tetap") {
+            closeSettings()
+            if (projection == null) toast("Tekan 🔎 sekali dulu untuk mengaktifkan rekam layar")
+            selectArea { saveArea(it); toast("Area tetap disimpan") }
+        })
+
+        col.addView(toggleRow(
+            "Kumpulkan dulu",
+            "Ambil beberapa layar, lalu kirim sekaligus. Semua layar digabung jadi 1 gambar. Kirim lewat tombol 📤.",
+            batch
+        ) { batch = it; queue.clear() })
+
+        col.addView(section("MODEL"))
+        col.addView(toggleRow(
+            "Multi model",
+            "Mati: 1 AI (tercepat). Nyala: 2–4 AI sekaligus untuk membandingkan jawaban.",
+            multi
+        ) {
+            multi = it
+            models = if (!it) models.take(1) else (models + "google" + "chatgpt").distinct().take(maxOf(2, models.size))
+            fillSettings(col)
+        })
+
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(CARD, dp(16))
+        }
+        for ((k, m) in MODELS) {
+            val on = models.contains(k)
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+            }
+            row.addView(tv("${m.emoji}  ${m.name}", 17f), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(tv(if (on) "✔" else "○", 18f, if (on) BLUE else GRAY, true))
+            row.setOnClickListener {
+                if (!multi) models = listOf(k)
+                else {
+                    val s = models.toMutableList()
+                    if (on) { if (s.size > 1) s.remove(k) }
+                    else if (s.size < 4) s.add(k) else toast("Maksimal 4 AI")
+                    models = s
+                }
+                fillSettings(col)
+            }
+            list.addView(row)
+        }
+        col.addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        col.addView(outlineButton("Atur ulang tautan percakapan") {
+            closePopup(); queue.clear(); pending = null
+            toast("Percakapan dan antrean direset")
+        })
+    }
+
+    private fun section(t: String) = tv(t, 13f, GRAY, true).apply { setPadding(0, dp(22), 0, dp(6)) }
+
+    private fun outlineButton(t: String, onClick: () -> Unit) =
+        tv(t, 16f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(Color.TRANSPARENT, dp(28), dp(1), GRAY)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }
+            setOnClickListener { onClick() }
+        }
+
+    private fun toggleRow(title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit): View {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(tv(title, 17f))
+        texts.addView(tv(sub, 14f, GRAY))
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(12) })
+        row.addView(Switch(this).apply {
+            isChecked = value
+            setOnCheckedChangeListener { _, c -> onChange(c) }
+        })
+        return row
+    }
+
+    private fun chips(opts: List<Pair<String, String>>, cur: String, pick: (String) -> Unit): View {
+        val l = LinearLayout(this).apply { setPadding(0, dp(10), 0, dp(6)) }
+        opts.forEach { (k, label) ->
+            val sel = k == cur
+            val c = tv(label, 14f, if (sel) BLUE else Color.WHITE, true).apply {
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                background = rounded(Color.TRANSPARENT, dp(20), dp(1), if (sel) BLUE else LINE)
+                setOnClickListener { pick(k) }
+            }
+            l.addView(c, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+        }
+        return l
+    }
+}
