@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
@@ -23,6 +24,14 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
     private var bgBottom = Color.parseColor("#1A1C26")
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var flat = false
+    private var glowColor = 0
+
+    /** Cahaya lembut di sekeliling tombol (hitam = bayangan). Lingkaran dikecilkan agar halo muat. */
+    fun glow(hex: String): IconView {
+        glowColor = Color.parseColor(hex)
+        invalidate()
+        return this
+    }
 
     /** Gaya datar: satu warna, tanpa garis tepi. */
     fun flat(bg: String): IconView {
@@ -57,16 +66,29 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
         val h = height.toFloat()
         val d = minOf(w, h)
 
+        val rad = if (glowColor != 0) d * 0.40f else d / 2 - 1f
+        if (glowColor != 0) {
+            p.style = Paint.Style.FILL
+            p.shader = RadialGradient(
+                w / 2, h / 2, d / 2,
+                Color.argb(120, Color.red(glowColor), Color.green(glowColor), Color.blue(glowColor)),
+                Color.argb(0, Color.red(glowColor), Color.green(glowColor), Color.blue(glowColor)),
+                Shader.TileMode.CLAMP
+            )
+            c.drawCircle(w / 2, h / 2, d / 2, p)
+            p.shader = null
+        }
+
         // latar bulat gradasi + garis tepi tipis
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(0f, 0f, w, h, bgTop, bgBottom, Shader.TileMode.CLAMP)
-        c.drawCircle(w / 2, h / 2, d / 2 - 1f, p)
+        c.drawCircle(w / 2, h / 2, rad, p)
         p.shader = null
         if (!flat) {
             p.style = Paint.Style.STROKE
             p.strokeWidth = maxOf(1f, d * 0.025f)
             p.color = Color.argb(80, 255, 255, 255)
-            c.drawCircle(w / 2, h / 2, d / 2 - 1f, p)
+            c.drawCircle(w / 2, h / 2, rad, p)
         }
 
         val u = d * (if (ic == Ic.SPARK) 0.30f else 0.24f)

@@ -101,6 +101,8 @@ class PopupPanel(
     private fun attach() {
         val r = root ?: return
         if (attached) return
+        lp.x = (sw - lp.width) / 2
+        lp.y = (sh - lp.height) / 2
         r.alpha = 0f
         wm.addView(r, lp)
         attached = true
@@ -135,10 +137,10 @@ class PopupPanel(
     private fun toggleSize(btn: IconView) {
         big = !big
         btn.icon(if (big) Ic.MIN else Ic.MAX)
-        lp.width = (sw * (if (big) 0.98f else 0.86f)).toInt()
-        lp.height = (sh * (if (big) 0.9f else 0.42f)).toInt()
+        lp.width = (sw * (if (big) 0.96f else 0.8f)).toInt()
+        lp.height = (sh * (if (big) 0.9f else 0.56f)).toInt()
         lp.x = (sw - lp.width) / 2
-        lp.y = maxOf(0, sh - lp.height - ui.dp(20))
+        lp.y = maxOf(0, (sh - lp.height) / 2)
         val r = root
         if (attached && r != null) wm.updateViewLayout(r, lp)
     }
@@ -269,8 +271,8 @@ class PopupPanel(
         }
 
         // ---- jendela ----
-        val w0 = (sw * 0.86).toInt()
-        val h0 = (sh * 0.42).toInt()
+        val w0 = (sw * 0.8).toInt()
+        val h0 = (sh * 0.56).toInt()
         lp = WindowManager.LayoutParams(
             w0, h0, overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -278,7 +280,7 @@ class PopupPanel(
         )
         lp.gravity = Gravity.TOP or Gravity.START
         lp.x = (sw - w0) / 2
-        lp.y = sh - h0 - ui.dp(24)
+        lp.y = (sh - h0) / 2
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
 

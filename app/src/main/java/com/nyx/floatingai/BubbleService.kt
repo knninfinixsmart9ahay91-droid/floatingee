@@ -9,6 +9,7 @@ import android.os.*
 import android.provider.Settings
 import android.util.Base64
 import android.view.*
+import android.view.animation.OvershootInterpolator
 import android.widget.*
 import androidx.core.app.NotificationCompat
 import com.google.mlkit.vision.common.InputImage
@@ -30,7 +31,10 @@ class BubbleService : Service() {
         var running = false
     }
 
-    private class MenuItem(val ic: Ic, val top: String, val bottom: String, val action: () -> Unit)
+    private class MenuItem(
+        val ic: Ic, val label: String, val top: String, val bottom: String,
+        val glow: String, val action: () -> Unit
+    )
 
     private lateinit var wm: WindowManager
     private var bubbleView: View? = null
@@ -115,11 +119,11 @@ class BubbleService : Service() {
     // Bubble (bulat kecil dengan logo)
     @SuppressLint("ClickableViewAccessibility")
     private fun addBubble() {
-        val view = IconView(this, Ic.SPARK).colors("#7C5CFF", "#3D8BFF")
+        val view = IconView(this, Ic.SPARK).colors("#7C5CFF", "#3D8BFF").glow("#7C5CFF")
         bubbleView = view
 
         bubbleParams = WindowManager.LayoutParams(
-            dp(40), dp(40),
+            dp(46), dp(46),
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
@@ -166,41 +170,82 @@ class BubbleService : Service() {
         }
     }
 
-    private fun menuParamsFor(index: Int, above: Boolean): WindowManager.LayoutParams {
+    private var menuRight = true
+    private var menuAbove = false
+
+    private fun menuParamsFor(index: Int): WindowManager.LayoutParams {
         val p = WindowManager.LayoutParams(
-            dp(40), dp(40),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         )
-        p.gravity = Gravity.TOP or Gravity.START
-        val gap = dp(46)
-        p.x = bubbleParams.x
-        p.y = if (above) bubbleParams.y - gap * (index + 1)
-              else bubbleParams.y + gap * (index + 1)
+        val gap = dp(52)
+        val sw = resources.displayMetrics.widthPixels
+        if (menuRight) {
+            p.gravity = Gravity.TOP or Gravity.END
+            p.x = sw - (bubbleParams.x + dp(46)) - dp(1)
+        } else {
+            p.gravity = Gravity.TOP or Gravity.START
+            p.x = bubbleParams.x - dp(1)
+        }
+        p.y = bubbleParams.y - dp(1) + (if (menuAbove) -gap * (index + 1) else gap * (index + 1))
         return p
     }
 
     private fun toggleMenu() {
         if (menuOpen) { closeMenu(); return }
-        val above = bubbleParams.y > resources.displayMetrics.heightPixels / 2
+        val dm = resources.displayMetrics
+        menuAbove = bubbleParams.y > dm.heightPixels / 2
+        menuRight = bubbleParams.x + dp(23) > dm.widthPixels / 2
 
         val items = mutableListOf<MenuItem>()
-        items.add(MenuItem(Ic.SCAN, "#4C8DFF", "#2F5BD6") { onSearch() })
-        items.add(MenuItem(Ic.HISTORY, "#3A3F52", "#242736") { openHistory() })
-        items.add(MenuItem(Ic.GEAR, "#3A3F52", "#242736") { openSettings() })
+        items.add(MenuItem(Ic.SCAN, "Scan", "#5B8CFF", "#2F5BD6", "#4C8DFF") { onSearch() })
+        items.add(MenuItem(Ic.HISTORY, "Riwayat", "#3A3F58", "#1E2130", "#000000") { openHistory() })
+        items.add(MenuItem(Ic.GEAR, "Pengaturan", "#3A3F58", "#1E2130", "#000000") { openSettings() })
         if (queue.isNotEmpty() || pending != null)
-            items.add(MenuItem(Ic.SEND, "#2FBF71", "#1C8F52") { sendPending() })
-        items.add(MenuItem(Ic.HIDE, "#3A3F52", "#242736") { hideBubble() })
-        items.add(MenuItem(Ic.CLOSE, "#E5484D", "#B02A30") { stopSelf() })
+            items.add(MenuItem(Ic.SEND, "Kirim", "#34D17F", "#1C8F52", "#2FBF71") { sendPending() })
+        items.add(MenuItem(Ic.HIDE, "Sembunyikan", "#3A3F58", "#1E2130", "#000000") { hideBubble() })
+        items.add(MenuItem(Ic.CLOSE, "Tutup", "#F0545A", "#B02A30", "#E5484D") { stopSelf() })
 
         items.forEachIndexed { i, item ->
-            val v = IconView(this, item.ic).colors(item.top, item.bottom)
-            wm.addView(v, menuParamsFor(i, above))
-            menuViews.add(v)
-            v.setOnClickListener { closeMenu(); item.action() }
+            val row = menuRow(item)
+            wm.addView(row, menuParamsFor(i))
+            menuViews.add(row)
+            popRow(row, i)
         }
         menuOpen = true
+    }
+
+    private fun menuRow(item: MenuItem): LinearLayout {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val btn = IconView(this, item.ic).colors(item.top, item.bottom).glow(item.glow)
+        val label = ui.tv(item.label, 12f, Color.WHITE, true).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = ui.rounded(Color.argb(228, 18, 20, 27), dp(14), dp(1), Color.argb(70, 255, 255, 255))
+        }
+        if (menuRight) {
+            row.addView(label, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(2) })
+            row.addView(btn, LinearLayout.LayoutParams(dp(48), dp(48)))
+        } else {
+            row.addView(btn, LinearLayout.LayoutParams(dp(48), dp(48)))
+            row.addView(label, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(2) })
+        }
+        row.setOnClickListener { closeMenu(); item.action() }
+        return row
+    }
+
+    /** Muncul satu per satu dengan efek membal dari sisi bubble. */
+    private fun popRow(row: View, i: Int) {
+        row.alpha = 0f; row.scaleX = 0.6f; row.scaleY = 0.6f
+        row.post {
+            row.pivotX = if (menuRight) row.width.toFloat() else 0f
+            row.pivotY = row.height / 2f
+            row.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setStartDelay(i * 35L).setDuration(220)
+                .setInterpolator(OvershootInterpolator(1.4f)).start()
+        }
     }
 
     private fun hideBubble() {
@@ -210,8 +255,7 @@ class BubbleService : Service() {
 
     private fun repositionMenuIfOpen() {
         if (!menuOpen) return
-        val above = bubbleParams.y > resources.displayMetrics.heightPixels / 2
-        menuViews.forEachIndexed { i, v -> runCatching { wm.updateViewLayout(v, menuParamsFor(i, above)) } }
+        menuViews.forEachIndexed { i, v -> runCatching { wm.updateViewLayout(v, menuParamsFor(i)) } }
     }
 
     private fun closeMenu() {
