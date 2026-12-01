@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Google AI</title>
+<style>
+:root{--bg:#f6f8fc;--card:#fff;--text:#1f2430;--muted:#5f6675;--blue:#4285f4;--bubble:rgba(66,133,244,.35);--border:#dfe3ec;--shadow:0 10px 30px rgba(0,0,0,.18);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141a;--card:#1c1f28;--text:#eceef4;--muted:#9aa1b2;--bubble:rgba(122,170,255,.35);--border:#2d3240;--shadow:0 10px 30px rgba(0,0,0,.6)}}
+:root[data-theme="dark"]{--bg:#12141a;--card:#1c1f28;--text:#eceef4;--muted:#9aa1b2;--bubble:rgba(122,170,255,.35);--border:#2d3240;--shadow:0 10px 30px rgba(0,0,0,.6)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 20px 140px}
+.wrap{max-width:560px;margin:0 auto}
+.hero{text-align:center;padding:28px 0}
+h1{font-size:2.4rem;margin:0 0 12px;letter-spacing:-.02em}
+h1 span:nth-child(1){color:#4285f4}h1 span:nth-child(2){color:#ea4335}h1 span:nth-child(3){color:#fbbc05}h1 span:nth-child(4){color:#34a853}
+p{color:var(--muted);line-height:1.6;margin:0 0 16px}
+button{font:inherit;cursor:pointer;border:0}
+#start{background:var(--blue);color:#fff;padding:14px 40px;border-radius:999px;font-size:1.05rem;font-weight:600;box-shadow:0 4px 14px rgba(66,133,244,.4)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:12px}
+.card h2{margin:0 0 6px;font-size:1.05rem}
+.card p{margin:0}
+.tip{font-size:.85rem}
+
+/* tombol bulat yang bisa dipindah */
+#fab{position:fixed;width:44px;height:44px;z-index:20;display:none;touch-action:none}
+#bubble{width:44px;height:44px;border-radius:50%;background:var(--bubble);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:2px solid var(--blue);cursor:grab;animation:pop .3s ease;touch-action:none}
+#menu{position:absolute;left:-2px;display:none;gap:8px;flex-direction:column}
+#menu.up{bottom:52px;flex-direction:column-reverse}
+#menu.down{top:52px}
+#menu button{width:48px;height:48px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);font-size:21px;animation:pop .2s ease}
+
+/* kotak seleksi biru */
+#box{position:fixed;display:none;border:2px solid #3b9de8;box-shadow:0 0 0 100vmax rgba(0,0,0,.4);z-index:25;touch-action:none;cursor:move}
+.h{position:absolute;width:30px;height:30px;touch-action:none;display:flex;align-items:center;justify-content:center}
+.h::after{content:"";width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #3b9de8}
+.h[data-d=tl]{left:-15px;top:-15px;cursor:nwse-resize}.h[data-d=tr]{right:-15px;top:-15px;cursor:nesw-resize}
+.h[data-d=bl]{left:-15px;bottom:-15px;cursor:nesw-resize}.h[data-d=br]{right:-15px;bottom:-15px;cursor:nwse-resize}
+.h[data-d=t]{left:50%;top:-15px;margin-left:-15px;cursor:ns-resize}.h[data-d=b]{left:50%;bottom:-15px;margin-left:-15px;cursor:ns-resize}
+.h[data-d=l]{top:50%;left:-15px;margin-top:-15px;cursor:ew-resize}.h[data-d=r]{top:50%;right:-15px;margin-top:-15px;cursor:ew-resize}
+#ctrl{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:14px}
+#ctrl button{width:52px;height:44px;border-radius:14px;background:var(--card);box-shadow:var(--shadow);font-size:22px}
+
+/* jendela Google AI Mode */
+#win{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);height:min(86vh,720px);background:#0b1a33;border:1px solid #1d4380;border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.65);display:none;flex-direction:column;z-index:30;padding:0 12px 12px;animation:pop .25s ease}
+#wt{height:58px;display:flex;align-items:center;justify-content:space-between;color:#fff;font-size:1.05rem;padding-left:4px}
+#wx{width:50px;height:42px;border-radius:10px;background:#e8202a;color:#fff;font-size:20px}
+#gp{flex:1;min-height:0;background:#fff;color:#202124;display:flex;flex-direction:column;border-radius:3px;overflow:hidden}
+#gh{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px}
+#gh .mi{font-size:24px;width:44px}
+.glogo{font-weight:700;font-size:2.1rem;line-height:1;background:conic-gradient(from -45deg,#ea4335 0 25%,#fbbc05 0 50%,#34a853 0 75%,#4285f4 0);-webkit-background-clip:text;background-clip:text;color:transparent;font-family:Arial,Helvetica,sans-serif}
+#login{background:#0b4fd1;color:#fff;text-decoration:none;font-weight:600;padding:11px 26px;border-radius:999px}
+#tabs{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid #e3e5e8;padding:0 8px;scrollbar-width:none}
+#tabs::-webkit-scrollbar{display:none}
+#tabs a{flex:none;color:#5f6368;text-decoration:none;padding:12px 14px;border-bottom:3px solid transparent}
+#tabs a.on{color:#202124;font-weight:600;border-bottom-color:#202124}
+#chat{flex:1;min-height:0;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:16px}
+#uq{align-self:flex-end;max-width:85%;background:#f1f3f4;border-radius:20px 20px 4px 20px;padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+#ai{border:1px solid #e3e5e8;border-left:4px solid #4285f4;border-radius:12px;padding:14px;line-height:1.55}
+#ai b{display:block;margin-bottom:6px}
+#ai a{display:inline-block;margin-top:10px;background:#0b4fd1;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:999px}
+#ans{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.note{color:#80868b;font-size:.78rem;line-height:1.5}
+#bar{margin:10px 14px 14px;display:flex;align-items:center;gap:4px;border:1px solid #d6d9de;border-radius:999px;padding:6px 8px 6px 20px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#qi{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:1.05rem;background:transparent;color:#202124}
+#bar button,#bar a{width:38px;height:38px;border-radius:50%;background:transparent;font-size:19px;display:flex;align-items:center;justify-content:center;text-decoration:none}
+#send{background:#0b4fd1!important;color:#fff}
+#win{background:linear-gradient(160deg,#0c1f45,#08122a 60%,#0b2a5c);border:1px solid #2a5bb5;border-radius:26px;box-shadow:0 24px 70px rgba(10,40,120,.55);padding:0 10px 10px}
+#wt{height:56px;font-weight:600;letter-spacing:.01em;justify-content:flex-start;gap:10px}
+#wt::before{content:"";width:9px;height:9px;border-radius:50%;background:#34e07a;box-shadow:0 0 10px #34e07a;margin-left:6px}
+#wt span{flex:1}
+#wx{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.14);font-size:16px;transition:.2s}
+#wx:active{background:#e8202a;transform:rotate(90deg)}
+#gp{position:relative;border-radius:18px;background:#fbfcff}
+#gh{padding:12px 16px 8px}
+#login{padding:9px 22px;background:linear-gradient(135deg,#1a73e8,#0b4fd1);box-shadow:0 4px 12px rgba(26,115,232,.4)}
+#tabs{gap:8px;padding:6px 12px 10px;border-bottom:0}
+#tabs a{padding:8px 16px;border:1px solid #e1e5ec;border-radius:999px;background:#fff;font-size:.9rem}
+#tabs a.on{background:#e8f0fe;border-color:#c5d8fb;color:#1a56c9;border-bottom-color:#c5d8fb}
+#chat{padding:14px 16px;background:#fbfcff}
+#uq{background:linear-gradient(135deg,#1a73e8,#4f8ff7);color:#fff;box-shadow:0 6px 16px rgba(26,115,232,.3);animation:rise .35s ease}
+#ai{border:0;border-radius:18px;padding:16px;background:linear-gradient(160deg,#eef4ff,#fff);box-shadow:0 4px 18px rgba(26,60,140,.12);animation:bounceIn .5s cubic-bezier(.3,1.5,.5,1)}
+#ai b{color:#1a56c9}
+#ai a{background:linear-gradient(135deg,#1a73e8,#0b4fd1);box-shadow:0 4px 12px rgba(26,115,232,.35)}
+#bar{margin:8px 14px 14px;background:#fff;border-color:#d9dfe9;box-shadow:0 4px 18px rgba(26,60,140,.14);position:relative;z-index:3;transition:.2s}
+#bar:focus-within{border-color:#4285f4;box-shadow:0 0 0 3px rgba(66,133,244,.25)}
+#send{background:linear-gradient(135deg,#1a73e8,#0b4fd1)!important}
+#fx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2;border-radius:18px}
+.bub{position:absolute;bottom:-50px;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.95),rgba(120,170,255,.35) 55%,rgba(66,133,244,.22));border:1px solid rgba(66,133,244,.35);animation:floatUp linear forwards}
+.dots{display:inline-flex;gap:6px;padding:8px 0}
+.dots i{width:10px;height:10px;border-radius:50%;background:#4285f4;animation:bob 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s;background:#ea4335}
+.dots i:nth-child(3){animation-delay:.3s;background:#34a853}
+@keyframes bob{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-8px);opacity:1}}
+@keyframes floatUp{0%{transform:translate(0,0) scale(.6);opacity:0}15%{opacity:.95}100%{transform:translate(var(--dx),calc(-1*var(--rise))) scale(1.05);opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes bounceIn{from{opacity:0;transform:scale(.85) translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;scale:.88}to{opacity:1;scale:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero">
+    <h1><span>Google</span> <span>A</span><span>I</span>!</h1>
+    <p>Tekan Start, lalu cari bulatan biru di pojok layar. Bulatannya bisa digeser ke mana saja. Pilih bagian halaman ini dengan kotak biru, lalu tekan ✅.</p>
+    <button id="start">Start</button>
+    <p class="tip" style="margin-top:14px">Tombol disembunyikan lewat 🙈. Untuk memunculkannya lagi, ketuk layar 3x cepat.</p>
+  </section>
+  <div class="card" data-s><h2>Gemini</h2><p>Asisten AI dari Google yang bisa menjawab pertanyaan, menulis, merangkum, dan membantu coding.</p></div>
+  <div class="card" data-s><h2>AI Overviews</h2><p>Ringkasan jawaban buatan AI yang muncul di bagian atas hasil Google Search.</p></div>
+  <div class="card" data-s><h2>Google Lens</h2><p>Cari lewat gambar: arahkan kamera atau pilih bagian layar untuk mengenali objek, teks, dan tempat.</p></div>
+  <div class="card" data-s><h2>Google Translate</h2><p>Menerjemahkan teks, suara, dan gambar ke lebih dari seratus bahasa dengan bantuan model AI.</p></div>
+  <div class="card" data-s><h2>Google Foto</h2><p>Mengenali orang, tempat, dan benda di fotomu supaya gampang dicari dan dirapikan.</p></div>
+</div>
+
+<div id="fab">
+  <div id="menu"><button id="search" aria-label="Google AI">🔎</button><button id="hide" aria-label="Sembunyikan">🙈</button><button id="quit" aria-label="Tutup">❌</button></div>
+  <button id="bubble" aria-label="Menu Google AI"></button>
+</div>
+
+<div id="box">
+  <div class="h" data-d="tl"></div><div class="h" data-d="t"></div><div class="h" data-d="tr"></div>
+  <div class="h" data-d="l"></div><div class="h" data-d="r"></div>
+  <div class="h" data-d="bl"></div><div class="h" data-d="b"></div><div class="h" data-d="br"></div>
+  <div id="ctrl"><button id="no" aria-label="Batal">❎</button><button id="yes" aria-label="Pilih">✅</button></div>
+</div>
+
+<div id="win">
+  <div id="wt"><span>Google AI Mode</span><button id="wx" aria-label="Tutup">✕</button></div>
+  <div id="gp">
+    <div id="fx"></div><div id="gh"><span class="mi">≡✦</span><span class="glogo">G</span><a id="login" href="https://accounts.google.com/" target="_blank" rel="noopener noreferrer">Login</a></div>
+    <div id="tabs">
+      <a id="t-ai" class="on" href="#" target="_blank" rel="noopener noreferrer">Mode AI</a>
+      <a id="t-all" href="#" target="_blank" rel="noopener noreferrer">Semua</a>
+      <a id="t-img" href="#" target="_blank" rel="noopener noreferrer">Gambar</a>
+      <a id="t-vid" href="#" target="_blank" rel="noopener noreferrer">Video</a>
+      <a id="t-news" href="#" target="_blank" rel="noopener noreferrer">Berita</a>
+    </div>
+    <div id="chat">
+      <div id="uq"></div>
+      <div id="ai"><b>✦ Mode AI</b><span id="aitext"></span><div id="ans"></div><br><a id="open" href="#" target="_blank" rel="noopener noreferrer">Lihat juga di Mode AI Google ↗</a></div>
+      <div class="note">Jawaban di atas dibuat AI (Claude), bukan Google, karena halaman Google tidak bisa ditempel di web lain. Jawaban asli Google ada di tombol biru.</div>
+    </div>
+    <div id="bar">
+      <input id="qi" type="text" placeholder="Tanyakan apa saja" enterkeyhint="search" autocomplete="off">
+      <button id="mic" aria-label="Mikrofon">🎤</button>
+      <a id="lens" href="https://lens.google.com/" target="_blank" rel="noopener noreferrer" aria-label="Google Lens">📷</a>
+      <button id="send" aria-label="Cari">➤</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const fab=$('fab'),bubble=$('bubble'),menu=$('menu'),box=$('box'),ctrl=$('ctrl'),win=$('win'),qi=$('qi');
+let r={x:0,y:0,w:0,h:0},drag=null,hidden=false,curQ='';
+const MIN=70,FS=44;
+
+/* ---- tombol bulat: bisa digeser ---- */
+function placeFab(x,y){
+  x=Math.max(4,Math.min(x,innerWidth-FS-4));y=Math.max(4,Math.min(y,innerHeight-FS-4));
+  fab.style.left=x+'px';fab.style.top=y+'px';
+}
+function placeMenu(){
+  const y=parseFloat(fab.style.top)||0;
+  menu.className=y>130?'up':'down';
+}
+$('start').onclick=()=>{
+  fab.style.display='block';placeFab(innerWidth-FS-20,innerHeight-FS-60);
+  $('start').textContent='Sudah jalan ✓';
+};
+let fd=null;
+bubble.addEventListener('pointerdown',e=>{
+  fd={sx:e.clientX,sy:e.clientY,ox:parseFloat(fab.style.left),oy:parseFloat(fab.style.top),moved:false};
+  bubble.setPointerCapture(e.pointerId);
+});
+bubble.addEventListener('pointermove',e=>{
+  if(!fd)return;
+  const dx=e.clientX-fd.sx,dy=e.clientY-fd.sy;
+  if(!fd.moved&&Math.hypot(dx,dy)>6)fd.moved=true;
+  if(fd.moved){placeFab(fd.ox+dx,fd.oy+dy);placeMenu()}
+});
+bubble.addEventListener('pointerup',()=>{
+  if(fd&&!fd.moved){placeMenu();menu.style.display=menu.style.display==='flex'?'none':'flex'}
+  fd=null;
+});
+bubble.addEventListener('pointercancel',()=>{fd=null});
+
+/* ---- sembunyikan / munculkan (ketuk 3x cepat) ---- */
+$('hide').onclick=()=>{menu.style.display='none';fab.style.display='none';box.style.display='none';hidden=true};
+$('quit').onclick=()=>{
+  menu.style.display='none';fab.style.display='none';box.style.display='none';win.style.display='none';
+  hidden=false;taps=[];
+  $('start').textContent='Start';
+};
+let taps=[];
+document.addEventListener('pointerdown',()=>{
+  if(!hidden)return;
+  const n=Date.now();taps=taps.filter(t=>n-t<700);taps.push(n);
+  if(taps.length>=3){hidden=false;taps=[];fab.style.display='block'}
+});
+
+/* ---- kotak seleksi ---- */
+$('search').onclick=()=>{
+  menu.style.display='none';
+  r={x:innerWidth*.1,y:innerHeight*.25,w:innerWidth*.8,h:innerHeight*.38};
+  apply();box.style.display='block';
+};
+function apply(){
+  r.w=Math.max(MIN,Math.min(r.w,innerWidth));r.h=Math.max(MIN,Math.min(r.h,innerHeight));
+  r.x=Math.max(0,Math.min(r.x,innerWidth-r.w));r.y=Math.max(0,Math.min(r.y,innerHeight-r.h));
+  box.style.left=r.x+'px';box.style.top=r.y+'px';box.style.width=r.w+'px';box.style.height=r.h+'px';
+  const below=r.y+r.h+70<innerHeight;
+  ctrl.style.top=below?'calc(100% + 18px)':'auto';
+  ctrl.style.bottom=below?'auto':'12px';
+}
+box.addEventListener('pointerdown',e=>{
+  if(e.target.closest('#ctrl'))return;
+  const d=e.target.dataset&&e.target.dataset.d;
+  drag={d:d||'move',sx:e.clientX,sy:e.clientY,o:{...r}};
+  box.setPointerCapture(e.pointerId);e.preventDefault();
+});
+box.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy,o=drag.o,d=drag.d;
+  if(d==='move'){r.x=o.x+dx;r.y=o.y+dy;r.w=o.w;r.h=o.h}
+  else{
+    let x=o.x,y=o.y,w=o.w,h=o.h;
+    if(d.includes('r'))w=o.w+dx;
+    if(d.includes('b'))h=o.h+dy;
+    if(d.includes('l')){w=o.w-dx;x=o.x+dx}
+    if(d.includes('t')){h=o.h-dy;y=o.y+dy}
+    if(w<MIN){if(d.includes('l'))x=o.x+o.w-MIN;w=MIN}
+    if(h<MIN){if(d.includes('t'))y=o.y+o.h-MIN;h=MIN}
+    r={x,y,w,h};
+  }
+  apply();
+});
+const end=()=>{drag=null};
+box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
+addEventListener('resize',()=>{if(box.style.display==='block')apply();if(fab.style.display==='block')placeFab(parseFloat(fab.style.left),parseFloat(fab.style.top))});
+$('no').onclick=()=>{box.style.display='none'};
+
+/* ---- jendela hasil ala Google AI Mode ---- */
+const G='https://www.google.com/search?q=';
+function urls(q){
+  const e=encodeURIComponent(q||'Google AI');
+  return {ai:G+e+'&udm=50',all:G+e,img:G+e+'&udm=2',vid:G+e+'&udm=7',news:G+e+'&tbm=nws'};
+}
+function setQ(q){
+  curQ=q;const u=urls(q);
+  $('uq').textContent=q;$('uq').style.display=q?'block':'none';
+  $('aitext').textContent=q?'':'Tulis pertanyaanmu di kolom bawah, lalu tekan ➤.';ask(q);
+  $('open').href=u.ai;$('t-ai').href=u.ai;$('t-all').href=u.all;$('t-img').href=u.img;$('t-vid').href=u.vid;$('t-news').href=u.news;
+}
+$('yes').onclick=()=>{
+  const parts=[];
+  document.querySelectorAll('[data-s]').forEach(el=>{
+    const b=el.getBoundingClientRect();
+    if(b.left<r.x+r.w&&b.right>r.x&&b.top<r.y+r.h&&b.bottom>r.y)parts.push(el.textContent.trim());
+  });
+  setQ(parts.join(' ').slice(0,300));
+  qi.value='';box.style.display='none';win.style.display='flex';
+};
+function burst(n){
+  const fx=$('fx'),H=$('gp').clientHeight+60;
+  for(let i=0;i<n;i++){
+    const s=document.createElement('span');s.className='bub';
+    const d=10+Math.random()*34;
+    s.style.cssText=`width:${d}px;height:${d}px;left:${Math.random()*100}%;--dx:${(Math.random()-.5)*80}px;--rise:${H}px;animation-duration:${2.2+Math.random()*2.2}s;animation-delay:${Math.random()*.6}s`;
+    fx.appendChild(s);
+    s.addEventListener('animationend',()=>s.remove());
+  }
+}
+async function ask(q){
+  const a=$('ans');a.textContent='';
+  if(!q)return;
+  const ai=$('ai');ai.style.animation='none';void ai.offsetWidth;ai.style.animation='';
+  a.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';let got=false;
+  try{
+    const s=await claude.use('sample');
+    if(!s){a.textContent='Jawaban di dalam popup belum tersedia, pakai tombol biru di bawah.';return}
+    const res=await s('Jawab pertanyaan ini dengan jelas dan ringkas, pakai bahasa yang sama dengan pertanyaannya, tanpa markdown.\n\nPertanyaan: '+q,{onText:({text})=>{if(q!==curQ)return;if(!got){got=true;burst(14)}a.textContent=text},cache:false});
+    if(q===curQ){a.textContent=res.text;burst(10)}
+  }catch(e){
+    if(q!==curQ)return;
+    a.textContent=(e&&e.code==='not_granted')?'Izin AI ditolak, jadi jawaban di sini tidak muncul. Pakai tombol biru di bawah.':'Gagal dapat jawaban. Pakai tombol biru di bawah.';
+  }
+}
+function sendQ(){
+  const v=qi.value.trim();if(!v)return;
+  setQ(v);qi.value='';
+  window.open(urls(v).ai,'_blank','noopener,noreferrer');
+}
+$('send').onclick=sendQ;
+qi.addEventListener('keydown',e=>{if(e.key==='Enter')sendQ()});
+$('mic').onclick=()=>qi.focus();
+$('wx').onclick=()=>{win.style.display='none'};
+</script>
+</body>
+</html>
