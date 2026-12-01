@@ -31,8 +31,7 @@ object AutoSend {
 
     private val JS = """
 (function () {
-  if (window.__tanyaRunning) return;
-  window.__tanyaRunning = true;
+  var rid = (window.__tanyaRid = (window.__tanyaRid || 0) + 1);
   var B64 = "__B64__";
   var PROMPT = __PROMPT__;
 
@@ -87,6 +86,7 @@ object AutoSend {
     var tries = 0;
     var iv = setInterval(function () {
       tries++;
+      if (window.__tanyaRid !== rid) { clearInterval(iv); return; }
       var ok = false;
       try { ok = attach(); } catch (e) {}
       if (ok) { clearInterval(iv); setTimeout(typeAndSend, 2500); }

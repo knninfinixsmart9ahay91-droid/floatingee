@@ -42,6 +42,20 @@ class Prefs(ctx: Context) {
             .filter { AI_MODELS.containsKey(it) }.ifEmpty { listOf("google") }
         set(v) { sp.edit().putString("models", v.joinToString(",")).apply() }
 
+    fun saveUrl(k: String, url: String?) {
+        val e = sp.edit()
+        if (url == null) e.remove("url_$k") else e.putString("url_$k", url)
+        e.apply()
+    }
+
+    fun lastUrl(k: String): String? = sp.getString("url_$k", null)
+
+    fun clearUrls() {
+        val e = sp.edit()
+        AI_MODELS.keys.forEach { e.remove("url_$it") }
+        e.apply()
+    }
+
     fun saveArea(r: RectF) {
         sp.edit().putString("area", "${r.left},${r.top},${r.right},${r.bottom}").apply()
     }

@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.view.View
 import kotlin.math.cos
 import kotlin.math.sin
@@ -21,6 +22,15 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
     private var bgTop = Color.parseColor("#2E3242")
     private var bgBottom = Color.parseColor("#1A1C26")
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var flat = false
+
+    /** Gaya datar: satu warna, tanpa garis tepi. */
+    fun flat(bg: String): IconView {
+        flat = true
+        bgTop = Color.parseColor(bg); bgBottom = bgTop
+        invalidate()
+        return this
+    }
 
     fun colors(top: String, bottom: String): IconView {
         bgTop = Color.parseColor(top); bgBottom = Color.parseColor(bottom)
@@ -52,10 +62,12 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
         p.shader = LinearGradient(0f, 0f, w, h, bgTop, bgBottom, Shader.TileMode.CLAMP)
         c.drawCircle(w / 2, h / 2, d / 2 - 1f, p)
         p.shader = null
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = maxOf(1f, d * 0.025f)
-        p.color = Color.argb(80, 255, 255, 255)
-        c.drawCircle(w / 2, h / 2, d / 2 - 1f, p)
+        if (!flat) {
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = maxOf(1f, d * 0.025f)
+            p.color = Color.argb(80, 255, 255, 255)
+            c.drawCircle(w / 2, h / 2, d / 2 - 1f, p)
+        }
 
         val u = d * (if (ic == Ic.SPARK) 0.30f else 0.24f)
         c.save()
@@ -142,5 +154,47 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
             }
         }
         c.restore()
+    }
+}
+
+/** Lencana kecil untuk memilih model AI (huruf + warna merek). */
+class ModelBadge(ctx: Context, private val glyph: String, private val color: Int) : View(ctx) {
+
+    var selected = false
+        set(v) { field = v; invalidate() }
+
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    private val density = ctx.resources.displayMetrics.density
+
+    private fun lighten(c: Int): Int = Color.argb(
+        255,
+        minOf(255, Color.red(c) + 55), minOf(255, Color.green(c) + 55), minOf(255, Color.blue(c) + 55)
+    )
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val r = minOf(w, h) / 2f
+        val inner = r - 4f * density
+        p.style = Paint.Style.FILL
+        p.shader = LinearGradient(0f, 0f, w, h, lighten(color), color, Shader.TileMode.CLAMP)
+        p.alpha = if (selected) 255 else 120
+        c.drawCircle(w / 2, h / 2, inner, p)
+        p.shader = null
+        if (selected) {
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2f * density
+            p.color = Color.WHITE
+            p.alpha = 235
+            c.drawCircle(w / 2, h / 2, r - 1.5f * density, p)
+        }
+        tp.textSize = inner * 1.05f
+        tp.alpha = if (selected) 255 else 190
+        c.drawText(glyph, w / 2, h / 2 - (tp.descent() + tp.ascent()) / 2f, tp)
     }
 }
