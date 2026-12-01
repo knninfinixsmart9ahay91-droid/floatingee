@@ -13,7 +13,7 @@ import android.view.View
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class Ic { SCAN, GEAR, SEND, HIDE, CLOSE, MAX, MIN, SPARK, HISTORY, REFRESH }
+enum class Ic { SCAN, GEAR, SEND, HIDE, CLOSE, MAX, MIN, SPARK, HISTORY, REFRESH, CHECK, ALERT }
 
 /** Ikon bulat yang digambar sendiri (tanpa emoji, tanpa file gambar). */
 class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
@@ -128,6 +128,18 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
             }
             Ic.MAX -> c.drawRoundRect(RectF(-u * 0.8f, -u * 0.8f, u * 0.8f, u * 0.8f), u * 0.25f, u * 0.25f, p)
             Ic.MIN -> c.drawLine(-u * 0.8f, 0f, u * 0.8f, 0f, p)
+            Ic.CHECK -> {
+                val path = Path()
+                path.moveTo(-u * 0.85f, 0f)
+                path.lineTo(-u * 0.2f, u * 0.65f)
+                path.lineTo(u * 0.9f, -u * 0.65f)
+                c.drawPath(path, p)
+            }
+            Ic.ALERT -> {
+                c.drawLine(0f, -u * 0.8f, 0f, u * 0.15f, p)
+                p.style = Paint.Style.FILL
+                c.drawCircle(0f, u * 0.7f, u * 0.14f, p)
+            }
             Ic.HISTORY -> {
                 c.drawCircle(0f, 0f, u * 1.15f, p)
                 c.drawLine(0f, 0f, 0f, -u * 0.7f, p)

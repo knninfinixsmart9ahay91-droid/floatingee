@@ -96,11 +96,11 @@ class BubbleService : Service() {
     private fun startForegroundCompat() {
         val channelId = "floating_ai_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "Floating AI", NotificationManager.IMPORTANCE_MIN)
+            val channel = NotificationChannel(channelId, "Floating WebS", NotificationManager.IMPORTANCE_MIN)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         val n: Notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Floating AI aktif")
+            .setContentTitle("Floating WebS aktif")
             .setSmallIcon(android.R.drawable.presence_online)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
@@ -223,7 +223,7 @@ class BubbleService : Service() {
     // =========================================================
     // Alur scan (screenshot via Accessibility)
     private fun needAccessibility() {
-        toast("Aktifkan 'Tanya AI' di Aksesibilitas, lalu coba lagi")
+        toast("Aktifkan 'Floating WebS' di Aksesibilitas, lalu coba lagi")
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -345,47 +345,13 @@ class BubbleService : Service() {
 
     // =========================================================
     // Pilih area (manual / area tetap)
-    @SuppressLint("ClickableViewAccessibility")
     private fun selectArea(onDone: (RectF) -> Unit) {
         closeSelect()
-        val dim = Paint().apply { color = Color.argb(140, 0, 0, 0) }
-        val stroke = Paint().apply {
-            color = Ui.BLUE; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat()
-        }
-        val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textSize = dp(16).toFloat(); textAlign = Paint.Align.CENTER
-        }
-        val v = object : View(this) {
-            var sx = 0f; var sy = 0f
-            var r: RectF? = null
-            @Suppress("DEPRECATION")
-            override fun onDraw(c: Canvas) {
-                val sel = r
-                c.save()
-                if (sel != null) c.clipRect(sel, Region.Op.DIFFERENCE)
-                c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dim)
-                c.restore()
-                if (sel != null) c.drawRect(sel, stroke)
-                else c.drawText("Seret untuk memilih area", width / 2f, height / 2f, hint)
-            }
-            override fun onTouchEvent(e: MotionEvent): Boolean {
-                when (e.action) {
-                    MotionEvent.ACTION_DOWN -> { sx = e.x; sy = e.y; r = RectF(sx, sy, sx, sy) }
-                    MotionEvent.ACTION_MOVE -> {
-                        r = RectF(minOf(sx, e.x), minOf(sy, e.y), maxOf(sx, e.x), maxOf(sy, e.y))
-                        invalidate()
-                    }
-                    MotionEvent.ACTION_UP -> {
-                        val sel = r
-                        closeSelect()
-                        if (sel != null && sel.width() > dp(30) && sel.height() > dp(30)) {
-                            onDone(RectF(sel.left / width, sel.top / height, sel.right / width, sel.bottom / height))
-                        } else toast("Area dibatalkan")
-                    }
-                }
-                return true
-            }
-        }
+        val v = AreaSelectView(
+            this,
+            onDone = { r -> closeSelect(); onDone(r) },
+            onCancel = { closeSelect(); toast("Area dibatalkan") }
+        )
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             overlayType(),
@@ -429,7 +395,7 @@ class BubbleService : Service() {
             addView(list.view)
         }
         val scroll = ScrollView(this).apply {
-            background = ui.rounded(Ui.BG, dp(24)); addView(col)
+            background = ui.panelBg(); addView(col)
         }
         val p = WindowManager.LayoutParams(
             (dm.widthPixels * 0.92).toInt(), (dm.heightPixels * 0.7).toInt(),

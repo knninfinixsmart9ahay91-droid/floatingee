@@ -114,3 +114,97 @@ class ShimmerText(ctx: Context, private val radius: Float) : TextView(ctx) {
         c.restore()
     }
 }
+
+/** Saklar bulat yang digambar sendiri, dengan animasi geser. */
+class ToggleView(ctx: Context, checked: Boolean, private val onChange: (Boolean) -> Unit) : View(ctx) {
+    private var on = checked
+    private var pos = if (checked) 1f else 0f
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val d = ctx.resources.displayMetrics.density
+
+    init {
+        setOnClickListener {
+            on = !on
+            ValueAnimator.ofFloat(pos, if (on) 1f else 0f).apply {
+                duration = 170
+                addUpdateListener { pos = it.animatedValue as Float; invalidate() }
+                start()
+            }
+            onChange(on)
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val r = h / 2f
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.color = Color.parseColor("#3A3F52")
+        c.drawRoundRect(0f, 0f, w, h, r, r, p)
+        p.shader = LinearGradient(0f, 0f, w, 0f, Color.parseColor("#7C5CFF"), Color.parseColor("#3D8BFF"), Shader.TileMode.CLAMP)
+        p.alpha = (pos * 255).toInt()
+        c.drawRoundRect(0f, 0f, w, h, r, r, p)
+        p.shader = null
+        p.color = Color.WHITE
+        p.alpha = 255
+        c.drawCircle(r + pos * (w - h), r, r - 3f * d, p)
+    }
+}
+
+/** Tombol daya besar di layar start: ungu-biru saat mati, hijau dengan cincin berdenyut saat aktif. */
+class PowerView(ctx: Context) : View(ctx) {
+    var on = false
+        set(v) { field = v; invalidate() }
+
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var t = 0f
+    private val d = ctx.resources.displayMetrics.density
+    private val anim = loop(2600) { t = it; invalidate() }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); anim.start() }
+    override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
+
+    override fun onDraw(c: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val maxR = minOf(width, height) / 2f
+        val core = maxR * 0.46f
+        val rr = if (on) 47 else 124
+        val gg = if (on) 213 else 92
+        val bb = if (on) 139 else 255
+
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(cx, cy, maxR * 0.9f, Color.argb(if (on) 110 else 70, rr, gg, bb),
+            Color.argb(0, rr, gg, bb), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, maxR * 0.9f, p)
+        p.shader = null
+
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2f * d
+        for (i in 0 until 3) {
+            val f = (t + i / 3f) % 1f
+            val r = core * 1.15f + (maxR - core * 1.15f) * f
+            p.color = Color.argb(((1f - f) * (if (on) 130 else 60)).toInt(), rr, gg, bb)
+            c.drawCircle(cx, cy, r, p)
+        }
+
+        p.style = Paint.Style.FILL
+        p.shader = LinearGradient(
+            cx - core, cy - core, cx + core, cy + core,
+            Color.parseColor(if (on) "#2FD58B" else "#7C5CFF"),
+            Color.parseColor(if (on) "#19A9A4" else "#3D8BFF"),
+            Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, core, p)
+        p.shader = null
+
+        p.style = Paint.Style.STROKE
+        p.color = Color.WHITE
+        p.strokeWidth = core * 0.14f
+        p.strokeCap = Paint.Cap.ROUND
+        val g = core * 0.42f
+        c.drawArc(RectF(cx - g, cy - g, cx + g, cy + g), -50f, 280f, false, p)
+        c.drawLine(cx, cy - g * 1.25f, cx, cy - g * 0.15f, p)
+    }
+}
