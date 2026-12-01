@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -29,7 +30,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 startActivity(intent)
             } else {
-                startService(Intent(this, BubbleService::class.java))
+                ContextCompat.startForegroundService(this, Intent(this, BubbleService::class.java))
                 status.text = "Bulatan aktif. Minimize app ini, bulatannya tetap ngambang."
             }
         }
