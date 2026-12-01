@@ -14,15 +14,17 @@ object AutoSend {
 
     const val PROMPT = "Jelaskan isi gambar ini dan jawab pertanyaan yang ada di dalamnya."
 
-    fun toJpegBase64(src: Bitmap): String {
+    fun toJpegBytes(src: Bitmap): ByteArray {
         val s = minOf(1f, 1280f / maxOf(src.width, src.height))
         val bmp = if (s < 1f)
             Bitmap.createScaledBitmap(src, (src.width * s).toInt(), (src.height * s).toInt(), true)
         else src
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
-        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        return out.toByteArray()
     }
+
+    fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
     fun script(b64: String): String =
         JS.replace("__B64__", b64).replace("__PROMPT__", JSONObject.quote(PROMPT))

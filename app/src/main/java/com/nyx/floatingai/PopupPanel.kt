@@ -20,6 +20,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.Toast
 import java.io.File
 
 /**
@@ -43,6 +44,7 @@ class PopupPanel(
     private lateinit var root: LinearLayout
     private lateinit var lp: WindowManager.LayoutParams
     private var big = false
+    private var img: String? = imageB64
 
     private val dotColors = mapOf(
         "google" to "#4C8DFF", "chatgpt" to "#19C37D", "gemini" to "#A78BFA",
@@ -100,6 +102,10 @@ class PopupPanel(
         bar.addView(HorizontalScrollView(ctx).apply {
             isHorizontalScrollBarEnabled = false; addView(tabs)
         }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val resetBtn = IconView(ctx, Ic.REFRESH)
+        resetBtn.setOnClickListener { resetChat() }
+        bar.addView(resetBtn, LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)).apply { leftMargin = ui.dp(8) })
 
         val sizeBtn = IconView(ctx, Ic.MAX)
         sizeBtn.setOnClickListener { toggleSize(sizeBtn) }
@@ -208,6 +214,16 @@ class PopupPanel(
         wm.updateViewLayout(root, lp)
     }
 
+    /** Chat baru: muat ulang halaman AI tanpa mengirim ulang gambar. */
+    private fun resetChat() {
+        img = null
+        webs.forEachIndexed { i, w ->
+            w.clearHistory()
+            w.loadUrl(AI_MODELS[keys[i]]!!.url(null))
+        }
+        Toast.makeText(ctx, "Chat baru", Toast.LENGTH_SHORT).show()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun makeWeb(k: String): WebView =
         WebView(ctx.applicationContext).apply {
@@ -216,7 +232,8 @@ class PopupPanel(
             settings.domStorageEnabled = true
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (imageB64 != null) view?.evaluateJavascript(AutoSend.script(imageB64), null)
+                    val b = img
+                    if (b != null) view?.evaluateJavascript(AutoSend.script(b), null)
                 }
             }
             webChromeClient = object : WebChromeClient() {

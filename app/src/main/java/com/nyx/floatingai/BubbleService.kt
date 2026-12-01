@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.*
 import android.os.*
 import android.provider.Settings
+import android.util.Base64
 import android.view.*
 import android.widget.*
 import androidx.core.app.NotificationCompat
@@ -22,6 +23,8 @@ class BubbleService : Service() {
         const val ACTION_PROJECTION = "com.nyx.floatingai.PROJECTION"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
+        const val ACTION_OPEN = "com.nyx.floatingai.OPEN"
+        const val EXTRA_ID = "id"
 
         @Volatile
         var running = false
@@ -40,12 +43,14 @@ class BubbleService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { Prefs(this) }
     private val ui by lazy { Ui(this) }
+    private val store by lazy { HistoryStore(this) }
 
     private val queue = mutableListOf<Bitmap>()
     private var pending: Bitmap? = null
     private var lastFile: File? = null
 
     private var settingsView: View? = null
+    private var historyView: View? = null
     private var popup: PopupPanel? = null
     private var selectView: View? = null
 
@@ -60,12 +65,18 @@ class BubbleService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_OPEN) {
+            val id = intent.getLongExtra(EXTRA_ID, -1L)
+            main.postDelayed({ store.find(id)?.let { reopen(it) } }, 400)
+        }
+        return START_NOT_STICKY
+    }
 
     override fun onDestroy() {
         super.onDestroy()
         running = false
-        closeMenu(); closeSettings(); closePopup(); closeSelect()
+        closeMenu(); closeSettings(); closeHistory(); closePopup(); closeSelect()
         bubbleView?.let { runCatching { wm.removeView(it) } }
     }
 
@@ -175,6 +186,7 @@ class BubbleService : Service() {
 
         val items = mutableListOf<MenuItem>()
         items.add(MenuItem(Ic.SCAN, "#4C8DFF", "#2F5BD6") { onSearch() })
+        items.add(MenuItem(Ic.HISTORY, "#3A3F52", "#242736") { openHistory() })
         items.add(MenuItem(Ic.GEAR, "#3A3F52", "#242736") { openSettings() })
         if (queue.isNotEmpty() || pending != null)
             items.add(MenuItem(Ic.SEND, "#2FBF71", "#1C8F52") { sendPending() })
@@ -286,7 +298,10 @@ class BubbleService : Service() {
                 .addOnSuccessListener {
                     val t = it.text.trim()
                     if (t.isEmpty()) toast("Tidak ada teks terbaca")
-                    else showPopup(t.take(1500) + "\n\nJelaskan / jawab teks di atas.", null)
+                    else {
+                        store.addText(t.take(1500))
+                        showPopup(t.take(1500) + "\n\nJelaskan / jawab teks di atas.", null)
+                    }
                 }
                 .addOnFailureListener { toast("OCR gagal") }
         } else {
@@ -295,7 +310,9 @@ class BubbleService : Service() {
             Thread {
                 f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 lastFile = f
-                val b64 = AutoSend.toJpegBase64(bmp)
+                val bytes = AutoSend.toJpegBytes(bmp)
+                store.addImage(bytes)
+                val b64 = AutoSend.b64(bytes)
                 main.post { showPopup(null, b64); toast("Gambar dikirim otomatis ke AI") }
             }.start()
         }
@@ -371,6 +388,51 @@ class BubbleService : Service() {
     private fun closeSelect() {
         selectView?.let { runCatching { wm.removeView(it) } }
         selectView = null
+    }
+
+    // =========================================================
+    // Riwayat
+    private fun reopen(e: HistoryStore.Entry) {
+        closeHistory(); closeSettings()
+        if (e.mode == "txt") {
+            showPopup((e.text ?: "") + "\n\nJelaskan / jawab teks di atas.", null)
+            return
+        }
+        val f = store.imageFile(e) ?: run { toast("File riwayat hilang"); return }
+        Thread {
+            lastFile = f
+            val b64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
+            main.post { showPopup(null, b64) }
+        }.start()
+    }
+
+    private fun openHistory() {
+        if (historyView != null) return
+        val dm = resources.displayMetrics
+        val list = HistoryList(this, ui, store, onOpen = { reopen(it) }, onClose = { closeHistory() })
+        list.refresh()
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(list.view)
+        }
+        val scroll = ScrollView(this).apply {
+            background = ui.rounded(Ui.BG, dp(24)); addView(col)
+        }
+        val p = WindowManager.LayoutParams(
+            (dm.widthPixels * 0.92).toInt(), (dm.heightPixels * 0.7).toInt(),
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        )
+        p.gravity = Gravity.CENTER
+        wm.addView(scroll, p)
+        historyView = scroll
+    }
+
+    private fun closeHistory() {
+        historyView?.let { runCatching { wm.removeView(it) } }
+        historyView = null
     }
 
     // =========================================================

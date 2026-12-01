@@ -12,7 +12,7 @@ import android.view.View
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class Ic { SCAN, GEAR, SEND, HIDE, CLOSE, MAX, MIN, SPARK }
+enum class Ic { SCAN, GEAR, SEND, HIDE, CLOSE, MAX, MIN, SPARK, HISTORY, REFRESH }
 
 /** Ikon bulat yang digambar sendiri (tanpa emoji, tanpa file gambar). */
 class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
@@ -116,6 +116,25 @@ class IconView(ctx: Context, private var ic: Ic) : View(ctx) {
             }
             Ic.MAX -> c.drawRoundRect(RectF(-u * 0.8f, -u * 0.8f, u * 0.8f, u * 0.8f), u * 0.25f, u * 0.25f, p)
             Ic.MIN -> c.drawLine(-u * 0.8f, 0f, u * 0.8f, 0f, p)
+            Ic.HISTORY -> {
+                c.drawCircle(0f, 0f, u * 1.15f, p)
+                c.drawLine(0f, 0f, 0f, -u * 0.7f, p)
+                c.drawLine(0f, 0f, u * 0.55f, u * 0.3f, p)
+            }
+            Ic.REFRESH -> {
+                c.drawArc(RectF(-u, -u, u, u), 30f, 290f, false, p)
+                val a = Math.toRadians(320.0)
+                val ex = (cos(a) * u).toFloat(); val ey = (sin(a) * u).toFloat()
+                val tx = (-sin(a)).toFloat(); val ty = cos(a).toFloat()
+                val nx = cos(a).toFloat(); val ny = sin(a).toFloat()
+                p.style = Paint.Style.FILL
+                val head = Path()
+                head.moveTo(ex + tx * u * 0.55f, ey + ty * u * 0.55f)
+                head.lineTo(ex + nx * u * 0.45f, ey + ny * u * 0.45f)
+                head.lineTo(ex - nx * u * 0.45f, ey - ny * u * 0.45f)
+                head.close()
+                c.drawPath(head, p)
+            }
             Ic.SPARK -> {
                 p.style = Paint.Style.FILL
                 star(c, u * 1.05f, -u * 0.12f, u * 0.12f)
