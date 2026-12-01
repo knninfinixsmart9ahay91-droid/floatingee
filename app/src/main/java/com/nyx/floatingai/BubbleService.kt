@@ -98,7 +98,7 @@ class BubbleService : Service() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = WebViewClient()
-            loadUrl("file:///android_asset/index.html")
+            loadUrl("file:///android_asset/popup.html")
         }
         container.addView(webView)
 
