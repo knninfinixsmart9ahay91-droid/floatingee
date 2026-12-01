@@ -121,9 +121,7 @@ class BubbleService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_PROJECTION) {
             val code = intent.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED)
-            val data: Intent? = if (Build.VERSION.SDK_INT >= 33)
-                intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_DATA)
+            val data: Intent? = readProjectionData(intent)
             if (code == Activity.RESULT_OK && data != null) {
                 startProjection(code, data)
                 if (pendingScan) { pendingScan = false; main.postDelayed({ onSearch() }, 400) }
@@ -142,6 +140,11 @@ class BubbleService : Service() {
         stopProjection()
         bgThread?.quitSafely()
     }
+
+    @Suppress("DEPRECATION")
+    private fun readProjectionData(i: Intent): Intent? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+        else i.getParcelableExtra<Intent>(EXTRA_DATA)
 
     // =========================================================
     // Utilitas
@@ -169,9 +172,9 @@ class BubbleService : Service() {
             if (stroke > 0) setStroke(stroke, strokeColor)
         }
 
-    private fun tv(text: String, sp: Float = 16f, color: Int = Color.WHITE, bold: Boolean = false) =
+    private fun tv(text: String, textSp: Float = 16f, color: Int = Color.WHITE, bold: Boolean = false) =
         TextView(this).apply {
-            this.text = text; textSize = sp; setTextColor(color)
+            this.text = text; textSize = textSp; setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
@@ -262,11 +265,11 @@ class BubbleService : Service() {
         val above = bubbleParams.y > resources.displayMetrics.heightPixels / 2
 
         val items = mutableListOf<Pair<String, () -> Unit>>()
-        items += "🔎" to { onSearch() }
-        items += "⚙️" to { openSettings() }
-        if (queue.isNotEmpty() || pending != null) items += "📤" to { sendPending() }
-        items += "🙈" to { isHidden = true; bubbleView?.alpha = 0.35f }
-        items += "❌" to { stopSelf() }
+        items.add("🔎" to { onSearch() })
+        items.add("⚙️" to { openSettings() })
+        if (queue.isNotEmpty() || pending != null) items.add("📤" to { sendPending() })
+        items.add("🙈" to { hideBubble() })
+        items.add("❌" to { stopSelf() })
 
         items.forEachIndexed { i, (emoji, action) ->
             val v = actionButton(emoji)
@@ -275,6 +278,11 @@ class BubbleService : Service() {
             v.setOnClickListener { closeMenu(); action() }
         }
         menuOpen = true
+    }
+
+    private fun hideBubble() {
+        isHidden = true
+        bubbleView?.alpha = 0.35f
     }
 
     private fun repositionMenuIfOpen() {
@@ -345,14 +353,20 @@ class BubbleService : Service() {
         runCatching { projection?.stop() }; projection = null
     }
 
-    private fun grabBitmap(): Bitmap? = synchronized(lock) {
-        val img = latest ?: return null
-        val plane = img.planes[0]
-        val w = plane.rowStride / plane.pixelStride
-        val full = Bitmap.createBitmap(w, img.height, Bitmap.Config.ARGB_8888)
-        plane.buffer.rewind()
-        full.copyPixelsFromBuffer(plane.buffer)
-        Bitmap.createBitmap(full, 0, 0, img.width, img.height)
+    private fun grabBitmap(): Bitmap? {
+        synchronized(lock) {
+            val img = latest ?: return null
+            return try {
+                val plane = img.planes[0]
+                val w = plane.rowStride / plane.pixelStride
+                val full = Bitmap.createBitmap(w, img.height, Bitmap.Config.ARGB_8888)
+                plane.buffer.rewind()
+                full.copyPixelsFromBuffer(plane.buffer)
+                Bitmap.createBitmap(full, 0, 0, img.width, img.height)
+            } catch (e: Exception) {
+                null
+            }
+        }
     }
 
     // =========================================================
@@ -470,7 +484,7 @@ class BubbleService : Service() {
                 webViewClient = WebViewClient()
                 webChromeClient = object : WebChromeClient() {
                     override fun onShowFileChooser(
-                        w: WebView?, cb: ValueCallback<Array<Uri>>?, p: FileChooserParams?
+                        w: WebView?, cb: ValueCallback<Array<Uri>>?, p: WebChromeClient.FileChooserParams?
                     ): Boolean {
                         val f = lastFile
                         if (f != null && f.exists()) cb?.onReceiveValue(arrayOf(Uri.fromFile(f)))
@@ -478,12 +492,4 @@ class BubbleService : Service() {
                         return true
                     }
                 }
-                loadUrl(MODELS[k]!!.url(query))
-                frame.addView(this, FrameLayout.LayoutParams(-1, -1))
-            }
-        }
-        popupWebs = webs
-
-        val tabViews = keys.map { k -> tv("${MODELS[k]!!.emoji} ${MODELS[k]!!.name}", 14f, Color.WHITE, true) }
-        fun select(i: Int) {
-            webs.forEachIndexed { j, 
+    
