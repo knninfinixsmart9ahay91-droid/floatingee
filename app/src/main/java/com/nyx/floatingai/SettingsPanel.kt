@@ -9,7 +9,6 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import androidx.core.content.ContextCompat
 
 class SettingsPanel(
     private val ctx: Context,
@@ -88,7 +87,7 @@ class SettingsPanel(
         ) { prefs.batch = it; onBatchChange() })
 
         // ── Model ────────────────────────────────────────────────
-        col.addView(ui.section("MODEL"))
+        col.addView(ui.section("MODEL AI"))
         col.addView(ui.toggleRow(
             "Multi model",
             "Mati: 1 AI (tercepat). Nyala: 2–4 AI sekaligus untuk membandingkan jawaban.",
@@ -150,7 +149,6 @@ class SettingsPanel(
         })
 
         if (prefs.geminiMode) {
-            // API Key input
             col.addView(ui.tv("Gemini API Key", 13f, Ui.GRAY).apply {
                 setPadding(0, ui.dp(12), 0, ui.dp(4))
             })
@@ -175,7 +173,6 @@ class SettingsPanel(
             }
             col.addView(keyInput, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(4) })
 
-            // Status API Key
             val keyStatus = prefs.geminiApiKey.isNotBlank()
             col.addView(ui.tv(
                 if (keyStatus) "✅ API Key tersimpan" else "⚠️ API Key belum diisi",
@@ -183,7 +180,6 @@ class SettingsPanel(
                 if (keyStatus) 0xFF34D17F.toInt() else 0xFFF0545A.toInt()
             ))
 
-            // KKM slider
             val kkmLabel = ui.tv("Target KKM: ${prefs.kkmTarget}", 13f, Ui.GRAY).apply {
                 setPadding(0, ui.dp(14), 0, ui.dp(4))
             }
@@ -194,7 +190,6 @@ class SettingsPanel(
                 progress = prefs.kkmTarget
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                        // snap ke kelipatan 5
                         val snapped = (p / 5) * 5
                         if (fromUser) {
                             prefs.kkmTarget = snapped
@@ -207,7 +202,6 @@ class SettingsPanel(
             }
             col.addView(slider, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(4) })
 
-            // Info KKM
             col.addView(ui.tv(
                 "Gemini hanya menjawab jika estimasi skor ≥ KKM dan keyakinan ≥ 60%.",
                 12f, Ui.GRAY
