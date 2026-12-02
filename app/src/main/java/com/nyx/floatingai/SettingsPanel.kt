@@ -2,14 +2,14 @@ package com.nyx.floatingai
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Toast
+import android.widget.*
+import androidx.core.content.ContextCompat
 
 class SettingsPanel(
     private val ctx: Context,
@@ -21,30 +21,13 @@ class SettingsPanel(
     private val onReset: () -> Unit
 ) {
 
-    private fun lp(top: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(top) }
-
-    private fun label(t: String) = ui.tv(t, 13f, Ui.GRAY).apply { setPadding(0, ui.dp(14), 0, ui.dp(6)) }
-
-    private fun hint(t: String) =
-        ui.tv(t, 12f, Color.parseColor("#6E7488")).apply { setPadding(0, ui.dp(6), 0, 0) }
-
-    private fun pill(t: String, onClick: () -> Unit) =
-        ui.tv(t, 13f, Ui.BLUE, true).apply {
-            setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
-            background = ui.rounded(Color.TRANSPARENT, ui.dp(16), ui.dp(1), Ui.BLUE)
-            setOnClickListener { onClick() }
-        }
-
     fun build(): ScrollView {
         val col = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(20))
+            setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(18))
         }
         val scroll = ScrollView(ctx).apply {
-            background = ui.panelBg()
-            isVerticalScrollBarEnabled = false
-            clipToOutline = true
-            addView(col)
+            background = ui.rounded(Ui.BG, ui.dp(24)); addView(col)
         }
         fill(col)
         return scroll
@@ -53,86 +36,60 @@ class SettingsPanel(
     private fun fill(col: LinearLayout) {
         col.removeAllViews()
 
-        // ---- header ----
+        // ── Header ───────────────────────────────────────────────
         val head = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(
-            IconView(ctx, Ic.SPARK).colors("#7C5CFF", "#3D8BFF"),
-            LinearLayout.LayoutParams(ui.dp(34), ui.dp(34))
-        )
-        val titles = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(10), 0, 0, 0)
-        }
-        titles.addView(ui.tv("Floating WebS", 18f, Color.WHITE, true))
-        titles.addView(ui.tv("Pengaturan", 13f, Ui.GRAY))
-        head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(ui.tv("Tanya AI", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(
             IconView(ctx, Ic.CLOSE).flat("#2E1F27").also {
-                it.tint = Color.parseColor("#FF8A8F")
+                it.tint = 0xFFFF8A8F.toInt()
                 it.setOnClickListener { onClose() }
             },
             LinearLayout.LayoutParams(ui.dp(32), ui.dp(32))
         )
         col.addView(head)
+        col.addView(ui.tv("Tanya AI tentang isi layar", 14f, Ui.GRAY))
 
-        // ---- izin screenshot ----
         if (ScreenshotService.instance == null) {
-            val warn = ui.card()
-            val row = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
-            row.addView(
-                IconView(ctx, Ic.ALERT).flat("#3A2C12").also { it.tint = Color.parseColor("#F5A524") },
-                LinearLayout.LayoutParams(ui.dp(30), ui.dp(30)).apply { rightMargin = ui.dp(12) }
-            )
-            val t = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            t.addView(ui.tv("Izin screenshot belum aktif", 15f, Color.WHITE, true))
-            t.addView(ui.tv("Aktifkan 'Floating WebS' di Aksesibilitas", 12f, Ui.GRAY))
-            row.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(pill("Buka") {
+            col.addView(ui.outlineButton("Aktifkan izin screenshot") {
                 ctx.startActivity(
                     Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             })
-            warn.addView(row)
-            col.addView(warn, lp(14))
         }
 
-        // ---- kartu scan ----
-        val scan = ui.card()
-        scan.addView(ui.section("SCAN", 0))
-        scan.addView(label("Kirim sebagai"))
-        scan.addView(ui.segmented(listOf("img" to "Gambar", "txt" to "Teks"), prefs.mode) {
-            prefs.mode = it; fill(col)
-        })
-        scan.addView(hint(
-            if (prefs.mode == "img") "Kirim screenshot ke AI"
-            else "Baca teks layar (OCR), lalu kirim teksnya ke AI"
-        ))
-
-        scan.addView(label("Area scan"))
-        scan.addView(ui.segmented(
-            listOf("full" to "Penuh", "fixed" to "Area tetap", "manual" to "Manual"), prefs.cap
-        ) { prefs.cap = it; fill(col) })
-        scan.addView(hint(when (prefs.cap) {
-            "full" -> "Tiap scan mengirim seluruh layar"
-            "fixed" -> "Tiap scan mengambil area yang sudah disimpan"
-            else -> "Tiap scan, kamu memilih area dulu"
-        }))
-        if (prefs.cap == "fixed") scan.addView(ui.outlineButton("Atur ulang area tetap", Ui.BLUE) { onResetArea() })
-
-        scan.addView(ui.toggleRow("Kirim otomatis", "Langsung kirim ke AI setelah scan", prefs.auto) {
+        col.addView(ui.toggleRow("Kirim Otomatis", "Kirim ke AI otomatis setelah Anda scan", prefs.auto) {
             prefs.auto = it
         })
-        scan.addView(ui.toggleRow(
+
+        col.addView(ui.chips(listOf("img" to "Gambar", "txt" to "Teks"), prefs.mode) {
+            prefs.mode = it; fill(col)
+        })
+        col.addView(ui.tv(
+            if (prefs.mode == "img") "Kirim screenshot ke AI"
+            else "Baca teks layar (OCR), lalu kirim teksnya ke AI", 14f, Ui.GRAY
+        ))
+
+        // ── Pengambilan ──────────────────────────────────────────
+        col.addView(ui.section("PENGAMBILAN"))
+        col.addView(ui.chips(
+            listOf("full" to "Layar penuh", "fixed" to "Area tetap", "manual" to "Pilih manual"), prefs.cap
+        ) { prefs.cap = it; fill(col) })
+        col.addView(ui.tv(when (prefs.cap) {
+            "full"  -> "Tiap scan langsung mengirim seluruh layar"
+            "fixed" -> "Tiap scan mengambil area yang sudah disimpan"
+            else    -> "Tiap scan, Anda memilih area dulu"
+        }, 14f, Ui.GRAY))
+        if (prefs.cap == "fixed") col.addView(ui.outlineButton("Atur ulang area tetap") { onResetArea() })
+
+        col.addView(ui.toggleRow(
             "Kumpulkan dulu",
-            "Ambil beberapa layar, digabung jadi 1 gambar, lalu kirim lewat tombol kirim di menu bubble.",
+            "Ambil beberapa layar, lalu kirim sekaligus. Semua layar digabung jadi 1 gambar. Kirim lewat tombol kirim di menu bubble.",
             prefs.batch
         ) { prefs.batch = it; onBatchChange() })
-        col.addView(scan, lp(14))
 
-        // ---- kartu model ----
-        val mc = ui.card()
-        mc.addView(ui.section("MODEL AI", 0))
-        mc.addView(ui.toggleRow(
+        // ── Model ────────────────────────────────────────────────
+        col.addView(ui.section("MODEL"))
+        col.addView(ui.toggleRow(
             "Multi model",
             "Mati: 1 AI (tercepat). Nyala: 2–4 AI sekaligus untuk membandingkan jawaban.",
             prefs.multi
@@ -146,21 +103,16 @@ class SettingsPanel(
 
         val list = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = ui.rounded(Color.parseColor("#12141B"), ui.dp(16), ui.dp(1), Ui.LINE)
+            background = ui.rounded(Ui.CARD, ui.dp(16))
         }
-        var first = true
         for ((k, m) in AI_MODELS) {
             val on = prefs.models.contains(k)
-            if (!first) {
-                list.addView(View(ctx).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(-1, ui.dp(1)))
-            }
-            first = false
             val row = LinearLayout(ctx).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(ui.dp(12), ui.dp(10), ui.dp(14), ui.dp(10))
+                setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
             }
             row.addView(ModelLogo(ctx, k), LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)).apply { rightMargin = ui.dp(12) })
-            row.addView(ui.tv(m.name, 16f), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(ui.tv(m.name, 17f), LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(View(ctx).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -180,10 +132,86 @@ class SettingsPanel(
             }
             list.addView(row)
         }
-        mc.addView(list, lp(10))
-        col.addView(mc, lp(14))
+        col.addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+        col.addView(ui.outlineButton("Atur ulang tautan percakapan") { onReset() })
 
-        // ---- reset ----
-        col.addView(ui.outlineButton("Atur ulang chat", Color.parseColor("#FF8A8F")) { onReset() })
+        // ── Gemini Auto-Jawab ────────────────────────────────────
+        col.addView(ui.section("GEMINI AUTO-JAWAB"))
+
+        col.addView(ui.toggleRow(
+            "Aktifkan Gemini Mode",
+            "Jawab soal langsung via Gemini API tanpa membuka WebView.",
+            prefs.geminiMode
+        ) { v ->
+            prefs.geminiMode = v
+            if (v && prefs.geminiApiKey.isBlank())
+                Toast.makeText(ctx, "Masukkan API Key Gemini dulu", Toast.LENGTH_SHORT).show()
+            fill(col)
+        })
+
+        if (prefs.geminiMode) {
+            // API Key input
+            col.addView(ui.tv("Gemini API Key", 13f, Ui.GRAY).apply {
+                setPadding(0, ui.dp(12), 0, ui.dp(4))
+            })
+
+            val keyInput = EditText(ctx).apply {
+                setText(prefs.geminiApiKey)
+                hint = "AIzaSy..."
+                textSize = 13f
+                setTextColor(0xFFFFFFFF.toInt())
+                setHintTextColor(0xFF555E72.toInt())
+                background = ui.rounded(Ui.CARD, ui.dp(10))
+                setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(s: Editable?) {
+                        prefs.geminiApiKey = s?.toString()?.trim() ?: ""
+                    }
+                })
+            }
+            col.addView(keyInput, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(4) })
+
+            // Status API Key
+            val keyStatus = prefs.geminiApiKey.isNotBlank()
+            col.addView(ui.tv(
+                if (keyStatus) "✅ API Key tersimpan" else "⚠️ API Key belum diisi",
+                12f,
+                if (keyStatus) 0xFF34D17F.toInt() else 0xFFF0545A.toInt()
+            ))
+
+            // KKM slider
+            val kkmLabel = ui.tv("Target KKM: ${prefs.kkmTarget}", 13f, Ui.GRAY).apply {
+                setPadding(0, ui.dp(14), 0, ui.dp(4))
+            }
+            col.addView(kkmLabel)
+
+            val slider = SeekBar(ctx).apply {
+                max = 100
+                progress = prefs.kkmTarget
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                        // snap ke kelipatan 5
+                        val snapped = (p / 5) * 5
+                        if (fromUser) {
+                            prefs.kkmTarget = snapped
+                            kkmLabel.text = "Target KKM: $snapped"
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+            }
+            col.addView(slider, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(4) })
+
+            // Info KKM
+            col.addView(ui.tv(
+                "Gemini hanya menjawab jika estimasi skor ≥ KKM dan keyakinan ≥ 60%.",
+                12f, Ui.GRAY
+            ))
+        }
     }
 }

@@ -20,7 +20,6 @@ import java.io.File
 class BubbleService : Service() {
 
     companion object {
-        // dipertahankan supaya ProjectionActivity lama (kalau masih ada) tetap compile
         const val ACTION_PROJECTION = "com.nyx.floatingai.PROJECTION"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
@@ -57,6 +56,7 @@ class BubbleService : Service() {
     private var historyView: View? = null
     private var panel: PopupPanel? = null
     private var selectView: View? = null
+    private var geminiResultView: View? = null
 
     // =========================================================
     override fun onCreate() {
@@ -80,13 +80,17 @@ class BubbleService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         running = false
-        closeMenu(); closeSettings(); closeHistory(); closeSelect()
-        panel?.destroy(); panel = null
+        closeMenu()
+        closeSettings()
+        closeHistory()
+        closeSelect()
+        closeGeminiResult()
+        panel?.destroy()
+        panel = null
         bubbleView?.let { runCatching { wm.removeView(it) } }
     }
 
     // =========================================================
-    // Utilitas
     private fun dp(v: Int): Int = ui.dp(v)
 
     private fun overlayType() =
@@ -116,7 +120,7 @@ class BubbleService : Service() {
     }
 
     // =========================================================
-    // Bubble (bulat kecil dengan logo)
+    // Bubble
     @SuppressLint("ClickableViewAccessibility")
     private fun addBubble() {
         val view = IconView(this, Ic.SPARK).colors("#7C5CFF", "#3D8BFF").glow("#7C5CFF")
@@ -213,49 +217,35 @@ class BubbleService : Service() {
             val row = menuRow(item)
             wm.addView(row, menuParamsFor(i))
             menuViews.add(row)
-            popRow(row, i)
         }
         menuOpen = true
     }
 
-    private fun menuRow(item: MenuItem): LinearLayout {
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val btn = IconView(this, item.ic).colors(item.top, item.bottom).glow(item.glow)
-        val label = ui.tv(item.label, 12f, Color.WHITE, true).apply {
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = ui.rounded(Color.argb(228, 18, 20, 27), dp(14), dp(1), Color.argb(70, 255, 255, 255))
+    private fun menuRow(item: MenuItem): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
         }
-        if (menuRight) {
-            row.addView(label, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(2) })
-            row.addView(btn, LinearLayout.LayoutParams(dp(48), dp(48)))
-        } else {
-            row.addView(btn, LinearLayout.LayoutParams(dp(48), dp(48)))
-            row.addView(label, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(2) })
-        }
+        val icon = IconView(this, item.ic)
+            .colors(item.top, item.bottom)
+            .glow(item.glow)
+        row.addView(icon, dp(38), dp(38))
+        row.addView(TextView(this).apply {
+            text = item.label
+            textSize = 13f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(dp(8), 0, dp(4), 0)
+        })
         row.setOnClickListener { closeMenu(); item.action() }
         return row
     }
 
-    /** Muncul satu per satu dengan efek membal dari sisi bubble. */
-    private fun popRow(row: View, i: Int) {
-        row.alpha = 0f; row.scaleX = 0.6f; row.scaleY = 0.6f
-        row.post {
-            row.pivotX = if (menuRight) row.width.toFloat() else 0f
-            row.pivotY = row.height / 2f
-            row.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setStartDelay(i * 35L).setDuration(220)
-                .setInterpolator(OvershootInterpolator(1.4f)).start()
-        }
-    }
-
-    private fun hideBubble() {
-        isHidden = true
-        bubbleView?.alpha = 0f
-    }
-
     private fun repositionMenuIfOpen() {
         if (!menuOpen) return
-        menuViews.forEachIndexed { i, v -> runCatching { wm.updateViewLayout(v, menuParamsFor(i)) } }
+        menuViews.forEachIndexed { i, v ->
+            runCatching { wm.updateViewLayout(v, menuParamsFor(i)) }
+        }
     }
 
     private fun closeMenu() {
@@ -264,17 +254,22 @@ class BubbleService : Service() {
         menuOpen = false
     }
 
-    // =========================================================
-    // Alur scan (screenshot via Accessibility)
-    private fun needAccessibility() {
-        toast("Aktifkan 'Floating WebS' di Aksesibilitas, lalu coba lagi")
-        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun hideBubble() {
+        isHidden = true
+        bubbleView?.alpha = 0.15f
     }
 
+    private fun needAccessibility() {
+        toast("Aktifkan Accessibility Service dulu")
+        runCatching {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    // =========================================================
+    // Capture
     private fun onSearch() {
-        if (Build.VERSION.SDK_INT < 30) { toast("Screenshot butuh Android 11 ke atas"); return }
-        if (ScreenshotService.instance == null) { needAccessibility(); return }
-        closePopup(); closeSettings()
         when (prefs.cap) {
             "full" -> captureAndHandle(null)
             "fixed" -> {
@@ -335,7 +330,13 @@ class BubbleService : Service() {
         deliver(bmp)
     }
 
+    // =========================================================
+    // Deliver
     private fun deliver(bmp: Bitmap) {
+        if (prefs.geminiMode && prefs.geminiApiKey.isNotBlank()) {
+            deliverGemini(bmp)
+            return
+        }
         if (prefs.mode == "txt") {
             toast("Membaca teks...")
             TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -363,8 +364,106 @@ class BubbleService : Service() {
         }
     }
 
+    private fun deliverGemini(bmp: Bitmap) {
+        toast("🤖 Gemini sedang menganalisis...")
+        Thread {
+            try {
+                val result = GeminiClient.ask(bmp, prefs.geminiApiKey)
+                val decision = KkmEngine.evaluate(result, prefs.kkmTarget)
+                main.post {
+                    if (decision.warningMessage != null) toast(decision.warningMessage)
+                    if (!decision.shouldAnswer) return@post
+                    val bytes = AutoSend.toJpegBytes(bmp)
+                    store.addImage(bytes)
+                    showGeminiResult(decision, result)
+                }
+            } catch (e: Exception) {
+                main.post { toast("❌ Gemini error: ${e.message?.take(60)}") }
+            }
+        }.start()
+    }
+
+    private fun showGeminiResult(decision: KkmDecision, result: GeminiResult) {
+        closeGeminiResult()
+        val dm = resources.displayMetrics
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = ui.panelBg()
+        }
+
+        container.addView(TextView(this).apply {
+            text = if (result.type == "multiple_choice") "📝 Pilihan Ganda" else "✍️ Essay"
+            textSize = 12f
+            setTextColor(0xFF9AA3B2.toInt())
+        })
+
+        container.addView(TextView(this).apply {
+            text = decision.displayAnswer
+            textSize = if (result.type == "multiple_choice") 48f else 16f
+            setTextColor(0xFF7C5CFF.toInt())
+            setPadding(0, dp(8), 0, dp(8))
+        })
+
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(TextView(this).apply {
+            text = "Skor: ${decision.displayScore}"
+            textSize = 13f
+            setTextColor(if (decision.isAboveKkm) 0xFF34D17F.toInt() else 0xFFF0545A.toInt())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        row.addView(TextView(this).apply {
+            text = "Keyakinan: ${decision.displayConfidence}"
+            textSize = 13f
+            setTextColor(0xFF9AA3B2.toInt())
+        })
+        container.addView(row)
+
+        container.addView(TextView(this).apply {
+            text = "KKM: ${prefs.kkmTarget} — ${if (decision.isAboveKkm) "✅ Di atas KKM" else "❌ Di bawah KKM"}"
+            textSize = 12f
+            setTextColor(0xFF9AA3B2.toInt())
+            setPadding(0, dp(4), 0, dp(8))
+        })
+
+        if (result.reasoning.isNotBlank()) {
+            container.addView(TextView(this).apply {
+                text = result.reasoning
+                textSize = 12f
+                setTextColor(0xFFCDD1DB.toInt())
+                setPadding(0, dp(4), 0, dp(12))
+            })
+        }
+
+        container.addView(TextView(this).apply {
+            text = "Tutup"
+            textSize = 14f
+            setTextColor(0xFF7C5CFF.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+            setOnClickListener { closeGeminiResult() }
+        })
+
+        val lp = WindowManager.LayoutParams(
+            (dm.widthPixels * 0.88).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.CENTER
+        wm.addView(container, lp)
+        geminiResultView = container
+    }
+
+    private fun closeGeminiResult() {
+        geminiResultView?.let { runCatching { wm.removeView(it) } }
+        geminiResultView = null
+    }
+
     // =========================================================
-    // Popup AI
+    // Popup AI (WebView flow)
     private fun showPopup(query: String?, imageB64: String?) {
         val keys = prefs.models
         var p = panel
@@ -376,10 +475,7 @@ class BubbleService : Service() {
         p.open(query, imageB64)
     }
 
-    /** Hanya menyembunyikan jendela; chat tetap hidup di belakang. */
-    private fun closePopup() {
-        panel?.hide()
-    }
+    private fun closePopup() { panel?.hide() }
 
     private fun resetChats() {
         panel?.destroy()
@@ -388,7 +484,7 @@ class BubbleService : Service() {
     }
 
     // =========================================================
-    // Pilih area (manual / area tetap)
+    // Area select
     private fun selectArea(onDone: (RectF) -> Unit) {
         closeSelect()
         val v = AreaSelectView(
@@ -399,7 +495,8 @@ class BubbleService : Service() {
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         )
@@ -413,7 +510,7 @@ class BubbleService : Service() {
     }
 
     // =========================================================
-    // Riwayat
+    // History
     private fun reopen(e: HistoryStore.Entry) {
         closeHistory(); closeSettings()
         if (e.mode == "txt") {
@@ -458,7 +555,7 @@ class BubbleService : Service() {
     }
 
     // =========================================================
-    // Panel pengaturan
+    // Settings
     private fun openSettings() {
         if (settingsView != null) return
         val dm = resources.displayMetrics

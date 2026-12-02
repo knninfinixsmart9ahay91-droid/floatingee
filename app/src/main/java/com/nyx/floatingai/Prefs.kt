@@ -25,23 +25,42 @@ class Prefs(ctx: Context) {
     var auto: Boolean
         get() = sp.getBoolean("auto", true)
         set(v) { sp.edit().putBoolean("auto", v).apply() }
+
     var batch: Boolean
         get() = sp.getBoolean("batch", false)
         set(v) { sp.edit().putBoolean("batch", v).apply() }
+
     var multi: Boolean
         get() = sp.getBoolean("multi", false)
         set(v) { sp.edit().putBoolean("multi", v).apply() }
+
     var mode: String
         get() = sp.getString("mode", "img") ?: "img"
         set(v) { sp.edit().putString("mode", v).apply() }
+
     var cap: String
         get() = sp.getString("cap", "full") ?: "full"
         set(v) { sp.edit().putString("cap", v).apply() }
+
     var models: List<String>
         get() = (sp.getString("models", "google") ?: "google").split(",")
             .filter { AI_MODELS.containsKey(it) }.ifEmpty { listOf("google") }
         set(v) { sp.edit().putString("models", v.joinToString(",")).apply() }
 
+    // ── Gemini API ──────────────────────────────────────────────
+    var geminiApiKey: String
+        get() = sp.getString("gemini_api_key", "") ?: ""
+        set(v) { sp.edit().putString("gemini_api_key", v).apply() }
+
+    var geminiMode: Boolean
+        get() = sp.getBoolean("gemini_mode", false)
+        set(v) { sp.edit().putBoolean("gemini_mode", v).apply() }
+
+    var kkmTarget: Int
+        get() = sp.getInt("kkm_target", 75)
+        set(v) { sp.edit().putInt("kkm_target", v).apply() }
+
+    // ── Url helpers ─────────────────────────────────────────────
     fun saveUrl(k: String, url: String?) {
         val e = sp.edit()
         if (url == null) e.remove("url_$k") else e.putString("url_$k", url)
@@ -56,6 +75,7 @@ class Prefs(ctx: Context) {
         e.apply()
     }
 
+    // ── Area ────────────────────────────────────────────────────
     fun saveArea(r: RectF) {
         sp.edit().putString("area", "${r.left},${r.top},${r.right},${r.bottom}").apply()
     }
